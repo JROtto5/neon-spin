@@ -2,7 +2,7 @@
 """NEON SPIN dev server: serves the game on :8420 and records progress
 telemetry the game POSTs to /log, so balance/pacing can be inspected.
 
-Run:  python3 devserver.py
+Run:  python3 devserver.py   then open http://localhost:8420/?telemetry
 Log:  progress.log  (gitignored)
 """
 import http.server, socketserver, json, datetime, os, sys

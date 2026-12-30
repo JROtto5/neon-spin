@@ -106,6 +106,7 @@
   .reel::after{bottom:0;background:linear-gradient(0deg,rgba(8,5,15,.95),transparent)}
   .strip{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;will-change:transform}
   .sym{height:var(--sh,104px);display:flex;align-items:center;justify-content:center;font-size:calc(var(--sh,104px) * .52);line-height:1;filter:drop-shadow(0 0 8px rgba(255,255,255,.25))}
+  .reels.moving .sym{filter:none}
   .payline{position:absolute;top:50%;left:-6px;right:-6px;height:2px;transform:translateY(-1px);
     background:linear-gradient(90deg,transparent,var(--gold),transparent);z-index:4;opacity:.85}
 
@@ -446,7 +447,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.8";
+const VERSION="v3.9";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -705,9 +706,10 @@ function renderMachine(){
 }
 // place `col` (top→bottom symbols) on the bottom rows cells; rest random
 function setStripFinalCol(el,col){
-  el.innerHTML="";const rows=col.length;
-  for(let i=0;i<STRIP_LEN;i++){const d=document.createElement("div");d.className="sym";
-    d.textContent=(i>=STRIP_LEN-rows)?col[i-(STRIP_LEN-rows)].ch:rndSym();el.appendChild(d);}
+  const rows=col.length,kids=el.children;
+  // reuse the strip's cells (was: rebuild 24 nodes per reel per spin)
+  if(kids.length!==STRIP_LEN){el.innerHTML="";for(let i=0;i<STRIP_LEN;i++){const d=document.createElement("div");d.className="sym";el.appendChild(d);}}
+  for(let i=0;i<STRIP_LEN;i++){const t=(i>=STRIP_LEN-rows)?col[i-(STRIP_LEN-rows)].ch:rndSym();if(kids[i].textContent!==t)kids[i].textContent=t;}
 }
 
 /* ============ spin ============ */
@@ -960,7 +962,8 @@ function animateReels(grid,dur,antic){
       ],{duration:d,easing:'cubic-bezier(.22,.61,.36,1)',fill:'forwards'});
     });
     const lastReel=document.getElementById("reel"+last);if(antic&&lastReel)lastReel.classList.add("antic");
-    setTimeout(()=>{if(lastReel)lastReel.classList.remove("antic");res();},maxT+40);
+    const wrap=document.getElementById("reels");wrap.classList.add("moving");
+    setTimeout(()=>{wrap.classList.remove("moving");if(lastReel)lastReel.classList.remove("antic");res();},maxT+40);
   });
 }
 // eased count-up for win numbers (research: never linear; tabular-nums prevents wobble)
@@ -1030,6 +1033,7 @@ window.addEventListener("pointerdown",()=>{if(SET.music)updateMusic();},{once:tr
 let lastTick=Date.now();
 function tick(){const now=Date.now();const dt=(now-lastTick)/1000;lastTick=now;
   S.playtime+=dt; // NO passive income — coins come only from actual spins (auto-spin does real spins)
+  if(document.hidden)return; // nothing to draw; spins/auto still run on their own timers
   updateStats();checkAchievements();checkEnding();maybeGolden(dt);}
 setInterval(tick,100);
 
@@ -1059,7 +1063,7 @@ document.getElementById("golden").onclick=function(){this.style.display="none";c
   checkAchievements();renderBuffs();};
 
 /* ============ buffs UI ============ */
-function renderBuffs(){const bar=document.getElementById("buffbar");bar.innerHTML="";const now=Date.now();
+function renderBuffs(){const bar=document.getElementById("buffbar");if(!bar.firstChild&&!Object.keys(buffs).length)return;bar.innerHTML="";const now=Date.now();
   for(const k in buffs){const b=buffs[k];if(b.kind==="lucky"){if(!b.left)continue;
       const d=document.createElement("div");d.className="buff lucky";d.textContent=`🍀 Lucky ×${b.left}`;bar.appendChild(d);}
     else if(b.until>now){const left=Math.ceil((b.until-now)/1000);const d=document.createElement("div");
@@ -1068,18 +1072,19 @@ setInterval(renderBuffs,250);
 
 /* ============ rendering ============ */
 let buyQty=1,curTab="gen";
+function setText(id,t){const e=document.getElementById(id);if(e&&e.textContent!==t)e.textContent=t;}
 function updateStats(){
   maybeRefreshBets();
-  document.getElementById("coins").textContent=fmt(S.coins);
-  document.getElementById("cps").textContent=fmt(cps()*buffMult())+"/s";
-  document.getElementById("cpsLabel").textContent=S.auto?"Auto / sec":"Idle / sec";
-  document.getElementById("chips").textContent=fmtInt(S.chips);
-  document.getElementById("spins").textContent=fmtInt(S.spins);
-  document.getElementById("luck").textContent=Math.round(luckPct())+"%";
-  document.getElementById("globalMult").textContent="×"+globalMult().toFixed(2);
-  document.getElementById("spinCost").textContent=fmt(currentBet());
+  setText("coins",fmt(S.coins));
+  setText("cps",fmt(cps()*buffMult())+"/s");
+  setText("cpsLabel",S.auto?"Auto / sec":"Idle / sec");
+  setText("chips",fmtInt(S.chips));
+  setText("spins",fmtInt(S.spins));
+  setText("luck",Math.round(luckPct())+"%");
+  setText("globalMult","×"+globalMult().toFixed(2));
+  setText("spinCost",fmt(currentBet()));
   const bc=document.getElementById("bonusCost");if(bc)bc.textContent=fmt(currentBet()*75);
-  const pm=document.getElementById("progMeter");if(pm)pm.innerHTML="💰 PROGRESSIVE JACKPOT &nbsp; "+fmt(S.progressive||0);
+  setText("progMeter","💰 PROGRESSIVE JACKPOT \u00a0 "+fmt(S.progressive||0));
   renderBonusBanner();
   const goal=GOALS.find(g=>!g.done);
   if(goal){document.getElementById("goalText").textContent=`Next: ${goal.label} — ${fmt(S.totalEarned)} / ${fmt(goal.amt)}`;
@@ -1111,7 +1116,11 @@ function slotEffDesc(g,lv){const e=g.eff;
   if(e.jack)return `7️⃣🐃 Jackpot symbols appear more / lvl`;
   if(e.bet)return `<b style="color:var(--gold)">Bet bigger — ×2 table limit / lvl</b>${lv?` · max bet ×${fmt(Math.pow(2,lv))}`:""}`;
   return "";}
-function renderGens(){const list=document.getElementById("genList");list.innerHTML="";
+let _gensKey="";
+function renderGens(){const list=document.getElementById("genList");
+  const key=GENS.map((g,i)=>(S.gens[g.id]||0)+(i<=2||S.totalEarned>=g.base*0.25?"u":"l")).join(",")+"|"+SET.notation;
+  if(key===_gensKey&&list.children.length){refreshAfford();return;} // only costs/affordability changed
+  _gensKey=key;list.innerHTML="";
   for(let i=0;i<GENS.length;i++){const g=GENS[i];const lv=S.gens[g.id]||0;
     const unlocked=i<=2||lv>0||S.totalEarned>=g.base*0.25; // reveal as you earn — Table Limit shows early
     const el=document.createElement("div");el.className="item";el.setAttribute("data-gen",g.id);
@@ -1329,6 +1338,8 @@ document.getElementById("spinBtn").onclick=()=>spin(true);
 document.getElementById("buyBonusBtn").onclick=buyBonus;
 document.getElementById("wheelBtn").onclick=openWheel;
 window.addEventListener("keydown",e=>{if(e.target.tagName==="TEXTAREA")return;
+  if(document.getElementById("overlay").classList.contains("show")){ // a dialog is open: no spinning/buying behind it
+    if(e.key==="Escape"&&!wheelSpinning)closeModal();return;}
   if(e.code==="Space"){e.preventDefault();spin(true);}
   else if(e.key.toLowerCase()==="a"){S.auto=!S.auto;renderAuto();setupAuto();}
   else if(e.key.toLowerCase()==="b"){buyBonus();}
@@ -1339,7 +1350,10 @@ window.addEventListener("keydown",e=>{if(e.target.tagName==="TEXTAREA")return;
 let _rz;window.addEventListener("resize",()=>{clearTimeout(_rz);_rz=setTimeout(()=>{if(!spinning)renderMachine();},180);});
 
 /* ============ progress telemetry (dev) — posts to local logging server ============ */
-function logProgress(reason){try{
+// opt-in: open devserver.py's page with ?telemetry. Without a /log endpoint (GitHub Pages, plain
+// http.server) the POST only 405/501s into the console every 5 s.
+const TELEMETRY=/[?&]telemetry/.test(location.search);
+function logProgress(reason){if(!TELEMETRY)return;try{
   const d={t:Math.round(S.playtime),reason:reason||"tick",spins:S.spins,manual:S.manualSpins,auto:S.autoSpins,
     coins:Math.round(S.coins),coinsF:fmt(S.coins),earned:S.totalEarned,earnedF:fmt(S.totalEarned),
     cps:Math.round(cps()),cpsF:fmt(cps()),chips:S.chips,mult:+globalMult().toFixed(2),luck:Math.round(luckPct()),
