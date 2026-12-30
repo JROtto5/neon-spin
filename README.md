@@ -66,6 +66,7 @@ To play with pacing telemetry turned on:
 
 ```bash
 python3 devserver.py        # serves on http://localhost:8420/ and writes progress.log
+# then visit http://localhost:8420/?telemetry
 ```
 
 ## License
