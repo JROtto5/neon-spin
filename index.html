@@ -352,7 +352,7 @@
     <div class="card">
       <h2>Slot Machine <span style="font-size:11px;color:var(--dim)" id="reelInfo">3 reels</span></h2>
       <div class="machine">
-        <div class="marquee">★ <b>JACKPOT</b> 7️⃣7️⃣7️⃣ ★ <span id="marqueeMsg">BUFFALO 🐃🐃🐃</span> ★</div>
+        <div class="marquee">★ <b>JACKPOT</b> 7️⃣7️⃣7️⃣ ★ <span id="marqueeMsg">COMET ☄️☄️☄️</span> ★</div>
         <div id="freeBanner" class="freebanner" style="display:none"></div>
         <div id="progMeter" class="progmeter">💰 PROGRESSIVE JACKPOT &nbsp; 0</div>
         <div id="bigwin" aria-hidden="true"><div class="bw-t"></div><div class="bw-a"></div></div>
@@ -459,7 +459,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.11";
+const VERSION="v3.12";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -483,7 +483,7 @@ const SYMBOLS=[
   {ch:"⭐",name:"Star",   weight:11,three:30,  two:1.5},
   {ch:"💎",name:"Diamond",weight:6, three:90,  two:3},
   {ch:"7️⃣",name:"Lucky 7",weight:3, three:300, two:0,jackpot:true},
-  {ch:"🐃",name:"Buffalo",weight:1, three:2500,two:0,mega:true},
+  {ch:"☄️",name:"Comet",  weight:1, three:2500,two:0,mega:true},
   {ch:"🃏",name:"Wild",   weight:5, three:0,   two:0,wild:true},
   {ch:"🎁",name:"Scatter",weight:4, three:0,   two:0,scatter:true},
 ];
@@ -565,14 +565,14 @@ const UP=[
   {id:"u_floor",ico:"🎲",name:"Loose Machines",cost:7e6,desc:"×3 all wins",req:s=>(s.gens.floor||0)>=25,eff:{gen:"floor",mult:3}},
   {id:"u_pay3",ico:"💎",name:"Diamond Reels",cost:1.5e7,desc:"Spin payouts ×3",req:s=>s.spins>=400,eff:{payMult:3}},
   {id:"u_reel5",ico:"🎟️",name:"Fifth Reel",cost:4e7,desc:"Add a 5th reel — massive lines!",req:s=>!!s.ups.u_reel4&&s.spins>=500,eff:{reels:5}},
-  {id:"u_all2",ico:"📈",name:"Monopoly",cost:8e7,desc:"×1.6 all wins",req:s=>(s.gens.online||0)>=10,eff:{gen:"all",mult:1.6}},
+  {id:"u_all2",ico:"📈",name:"Market Corner",cost:8e7,desc:"×1.6 all wins",req:s=>(s.gens.online||0)>=10,eff:{gen:"all",mult:1.6}},
   {id:"u_online",ico:"📡",name:"Viral Marketing",cost:3e8,desc:"×3 all wins",req:s=>(s.gens.online||0)>=25,eff:{gen:"online",mult:3}},
   {id:"u_luck3",ico:"🌟",name:"Pact with Fortune",cost:5e8,desc:"+12% Luck",req:s=>(s.gens.vault||0)>=5,eff:{luck:12}},
   {id:"u_vault",ico:"💵",name:"Compound Interest",cost:2e9,desc:"×3 all wins",req:s=>(s.gens.vault||0)>=25,eff:{gen:"vault",mult:3}},
   {id:"u_all3",ico:"🚀",name:"Hostile Takeover",cost:1e10,desc:"×1.8 all wins",req:s=>(s.gens.city||0)>=10,eff:{gen:"all",mult:1.8}},
   {id:"u_city",ico:"🏙️",name:"Urban Sprawl",cost:6e10,desc:"×3 all wins",req:s=>(s.gens.city||0)>=25,eff:{gen:"city",mult:3}},
   {id:"u_luck4",ico:"🔆",name:"Blessed Reels",cost:3e11,desc:"+15% Luck",req:s=>(s.gens.orbit||0)>=5,eff:{luck:15}},
-  {id:"u_mega",ico:"🌌",name:"Cosmic Alignment",cost:5e11,desc:"Buffalo 🐃 symbols 3× as common",req:s=>(s.gens.orbit||0)>=10,eff:{megaUp:3}},
+  {id:"u_mega",ico:"🌌",name:"Cosmic Alignment",cost:5e11,desc:"Comet ☄️ symbols 3× as common",req:s=>(s.gens.orbit||0)>=10,eff:{megaUp:3}},
   {id:"u_orbit",ico:"🚀",name:"Zero-G Spins",cost:2e12,desc:"×3 all wins",req:s=>(s.gens.orbit||0)>=25,eff:{gen:"orbit",mult:3}},
   {id:"u_all4",ico:"♾️",name:"Universal Franchise",cost:2e13,desc:"×2 all wins",req:s=>(s.gens.galaxy||0)>=10,eff:{gen:"all",mult:2}},
   {id:"u_pay4",ico:"👑",name:"Royal Flush Reels",cost:1e14,desc:"Spin payouts ×4",req:s=>s.spins>=1200,eff:{payMult:4}},
@@ -617,7 +617,7 @@ const ACH=[
   {id:"a_s10k",ico:"🎯",name:"Machine Whisperer",desc:"10,000 spins",c:s=>s.spins>=10000},
   {id:"a_jack",ico:"7️⃣",name:"Lucky Sevens",desc:"Hit a 7s jackpot",c:s=>s.jackpots>=1},
   {id:"a_jack10",ico:"💴",name:"Seventh Heaven",desc:"10 jackpots",c:s=>s.jackpots>=10},
-  {id:"a_mega",ico:"🌌",name:"Cosmic Luck",desc:"Hit a Galaxy mega-jackpot",c:s=>s.megas>=1},
+  {id:"a_mega",ico:"🌌",name:"Cosmic Luck",desc:"Hit a Comet mega-jackpot",c:s=>s.megas>=1},
   {id:"a_c1k",ico:"🪙",name:"Pocket Change",desc:"1K coins earned",c:s=>s.totalEarned>=1e3},
   {id:"a_c1m",ico:"💰",name:"Millionaire",desc:"1M coins earned",c:s=>s.totalEarned>=1e6},
   {id:"a_c1b",ico:"🤑",name:"Billionaire",desc:"1B coins earned",c:s=>s.totalEarned>=1e9},
@@ -755,9 +755,9 @@ function evaluateLine(line){
   if(bestN===2&&best.two>0&&rc>=4)return{payout:best.two*bet*mult*0.4*wmult,kind:"win",label:`${best.name} pair${tag}`};
   return{payout:0};
 }
-// max ways for current machine (Buffalo-style: product of rows per reel)
+// max ways for current machine (ways-to-win: product of rows per reel)
 function waysCount(){return Math.pow(rowCount(),reelCount());}
-// WAYS-TO-WIN evaluation (Buffalo style): pay for matching symbols on consecutive reels from
+// WAYS-TO-WIN evaluation: pay for matching symbols on consecutive reels from
 // the left, counting EVERY position per reel. Wilds substitute for all & carry x2/x3 in free spins.
 function evaluate(grid){
   const rc=grid.length,rows=grid[0].length,bet=currentBet();
@@ -904,7 +904,8 @@ function heatAfterSpin(manual,free,won){
   if(S.heat>=100)startOverdrive();renderHeat();}
 function startOverdrive(){S.heat=0;S.overdrive=OD_SPINS;S.overdrives=(S.overdrives||0)+1;
   toast("🔥","OVERDRIVE!",OD_SPINS+" spins · wins ×"+OD_WIN+" · ceiling ×"+OD_CEIL);pushNews("🔥 OVERDRIVE engaged!");
-  showBigWin(3,0,"OVERDRIVE",OD_SPINS+" HOT SPINS");
+  // if this spin's own win banner is up, let it finish before announcing Overdrive
+  const bw=document.getElementById("bigwin");setTimeout(()=>showBigWin(3,0,"OVERDRIVE",OD_SPINS+" HOT SPINS"),bw&&bw.classList.contains("show")?1100:0);
   chime(3);screenShake("soft");checkAchievements();}
 function coolHeat(dt){if(S.overdrive>0||!(S.heat>0))return;if(Date.now()-lastHandSpin<4000)return;
   S.heat=Math.max(0,S.heat-HEAT_COOL*dt);renderHeat();}
@@ -928,7 +929,7 @@ let _bwT=null;
 function showBigWin(tier,amt,title,sub){const b=document.getElementById("bigwin");if(!b||tier<1)return;
   const T=TIERS[tier];clearTimeout(_bwT);b.className="show t"+tier;
   b.querySelector(".bw-t").textContent=title||T.t;const a=b.querySelector(".bw-a");
-  if(sub)a.textContent=sub;else{a.textContent="+0";countUp(a,amt,Math.min(T.ms*0.7,1600),"+");}
+  if(sub){a._cu=(a._cu||0)+1;a.textContent=sub;}else{a.textContent="+0";countUp(a,amt,Math.min(T.ms*0.7,1600),"+");}
   _bwT=setTimeout(()=>hideBigWin(),T.ms);}
 function hideBigWin(now){const b=document.getElementById("bigwin");if(!b||!b.classList.contains("show"))return;clearTimeout(_bwT);
   if(now||calm()){b.className="";return;}b.classList.add("out");_bwT=setTimeout(()=>{b.className="";},340);}
@@ -1023,14 +1024,15 @@ function animateReels(grid,dur,antic){
   });
 }
 // eased count-up for win numbers (research: never linear; tabular-nums prevents wobble)
-function countUp(el,to,ms,pre){pre=pre||"";if(calm()||document.hidden){el.textContent=pre+fmt(to);return;}
+function countUp(el,to,ms,pre){pre=pre||"";const gen=el._cu=(el._cu||0)+1; // a newer count on the same element cancels this one
+  if(calm()||document.hidden){el.textContent=pre+fmt(to);return;}
   const t0=performance.now(),ease=x=>1-Math.pow(1-x,3);
-  (function f(now){if(!el.isConnected)return;const p=Math.min(1,(now-t0)/(ms||800));el.textContent=pre+fmt(to*ease(p));if(p<1)requestAnimationFrame(f);})(t0);}
+  (function f(now){if(!el.isConnected||el._cu!==gen)return;const p=Math.min(1,(now-t0)/(ms||800));el.textContent=pre+fmt(to*ease(p));if(p<1)requestAnimationFrame(f);})(t0);}
 function flashResult(t,c){const r=document.getElementById("result");r.className="result "+c;r.textContent=t;}
 function showWin(res){const r=document.getElementById("result");let cls="win",pre="";
   // a 7s/mega line that pays less than the stake is still just a small win — don't shout about it
   if(res.tier===0&&res.kind!=="win"&&res.label!=="PROGRESSIVE")res=Object.assign({},res,{kind:"win"});
-  if(res.kind==="mega"){cls="jackpot";pre="🐃 BUFFALO!! +";if((res.tier||0)>=2){pushNews("🐃 BUFFALO MEGA JACKPOT!");toast("🐃","BUFFALO!!","+"+fmt(res.payout)+" coins");}}
+  if(res.kind==="mega"){cls="jackpot";pre="☄️ COMET!! +";if((res.tier||0)>=2){pushNews("☄️ COMET MEGA JACKPOT!");toast("☄️","COMET!!","+"+fmt(res.payout)+" coins");}}
   else if(res.kind==="jackpot"){cls="jackpot";pre="7️⃣ JACKPOT! +";pushNews("7️⃣ Lucky 7s — jackpot!");}
   else if(res.kind==="big"){cls="big";pre=res.label+"  +";}
   else{r.className="result win";r.innerHTML=`${res.label}  +<span id="winAmt">0</span>`;
@@ -1169,7 +1171,7 @@ function slotEffDesc(g,lv){const e=g.eff;
   if(e.speed)return `Auto-spin faster / lvl`;
   if(e.bonus)return `🎁 Scatter appears more often / lvl`;
   if(e.wild)return `🃏 Wild appears more often / lvl`;
-  if(e.jack)return `7️⃣🐃 Jackpot symbols appear more / lvl`;
+  if(e.jack)return `7️⃣☄️ Jackpot symbols appear more / lvl`;
   if(e.bet)return `<b style="color:var(--gold)">Bet bigger — ×2 table limit / lvl</b>${lv?` · max bet ×${fmt(Math.pow(2,lv))}`:""}`;
   return "";}
 let _gensKey="";
@@ -1328,7 +1330,7 @@ function showEnding(){S.auto=false;renderAuto();bigConfetti();beep(880,0.6,"sawt
 
 /* ============ news ============ */
 const NEWS=["Local cat reportedly 'feeling lucky today.'","Economists baffled by your infinite money glitch.","Slot bot demands vacation days. Denied.",
- "Rumor: the 🌌 Galaxy symbol grants a wish.","VIP lounge runs out of tiny pretzels.","You are 100% going to win it back.","Reels polished to a mirror shine.",
+ "Rumor: the ☄️ Comet symbol grants a wish.","VIP lounge runs out of tiny pretzels.","Neon tubes recalibrated for maximum glow.","Reels polished to a mirror shine.",
  "Black hole bank reports negative interest. Literally.","Multiverse Mint prints money in 14 dimensions.","Click the ✨ when it appears!","The house always wins. You ARE the house now."];
 let newsIdx=0;
 function pushNews(t){const el=document.getElementById("news");el.textContent=t;el._t=Date.now();}
