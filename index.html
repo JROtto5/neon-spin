@@ -117,6 +117,8 @@
   .chip.active{background:var(--neon);border-color:var(--neon);color:#190a2a;box-shadow:0 0 14px rgba(255,43,214,.5)}
   .chip.maxbet{background:#14161d;color:var(--gold);font-family:'Chakra Petch'}.chip.maxbet.active{background:var(--gold);color:#190a2a}
   .chip.cant{opacity:.38}
+  .chip.over{border-color:rgba(255,93,108,.55);color:#ffb3ba;background:#2a1220}.chip.over.active{background:var(--bad);border-color:var(--bad);color:#190a2a}
+  .ceil{font-size:11px;color:var(--dim);margin:-4px 0 10px;letter-spacing:.3px}.ceil b{color:var(--neon2);font-family:'Orbitron';font-weight:700}
 
   .btn{border:none;border-radius:14px;cursor:pointer;font-weight:800;letter-spacing:.5px;padding:13px 20px;font-size:16px;color:#190a2a;
     transition:transform .08s,filter .15s;background:linear-gradient(90deg,var(--gold),#ff9d00);box-shadow:0 6px 0 #a85f00,0 10px 22px rgba(255,160,0,.35)}
@@ -351,6 +353,7 @@
         <div class="betrow">
           <span class="label">Bet:</span><span id="betChips"></span>
         </div>
+        <div class="ceil" id="ceilInfo" title="The most a single spin can pay. It grows with your coins, VIP chips and the High Roller / Star Ceiling perks.">Win ceiling <b id="ceilVal">—</b> per spin</div>
         <button class="btn big invite" id="spinBtn">SPIN ▸ <span id="spinCost">10</span></button>
         <div class="autorow">
           <label class="toggle" id="autoToggle"><span class="switch" id="autoSwitch"></span> Auto-Spin</label>
@@ -429,7 +432,7 @@
     <button class="linkbtn" id="importBtn">Import</button> ·
     <button class="linkbtn" id="settingsBtn">Settings</button> ·
     <button class="linkbtn" id="wipeBtn" style="color:var(--bad)">Reset</button>
-    <div style="margin-top:6px"><kbd>Space</kbd> spin · <kbd>A</kbd> auto · <kbd>1-6</kbd> bet · <kbd>M</kbd> max bet</div>
+    <div style="margin-top:6px"><kbd>Space</kbd> spin · <kbd>A</kbd> auto · <kbd>1-6</kbd> bet · <kbd>M</kbd> best bet</div>
   </div>
 </div>
 
@@ -447,7 +450,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.9";
+const VERSION="v3.10";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -478,9 +481,13 @@ const SYMBOLS=[
 // bet ladder is GATED by the Table Limit slot upgrade (not by wealth) — this is what prevents runaway
 let BETS=[10,40,160,640,2560,10240];
 function maybeRefreshBets(){
-  const u=10*tableLimitMult(); // base unit, raised only by buying Table Limit
-  const nb=[u,u*4,u*16,u*64,u*256,u*1024].map(v=>Math.round(v));
-  if(nb.length!==BETS.length||nb.some((v,i)=>v!==BETS[i])){BETS=nb;if(S.betIdx>=BETS.length)S.betIdx=BETS.length-1;renderBets();}
+  const u=10*tableLimitMult(); // base unit, raised only by buying Table Limit (it sets the TOP of the ladder)
+  // the ladder slides down in ×4 steps if its lowest chip would sit far above the win ceiling —
+  // otherwise enough Table Limit levels left every available bet losing coins on every spin
+  let L=u;const c=winCeiling();while(L>10&&L*8>c)L/=4;L=Math.max(10,L);
+  const nb=[L,L*4,L*16,L*64,L*256,L*1024].map(v=>Math.round(v));
+  if(nb.length!==BETS.length||nb.some((v,i)=>v!==BETS[i])){const cur=BETS[S.betIdx]||0;BETS=nb;
+    let idx=0;for(let i=0;i<BETS.length;i++)if(BETS[i]<=cur)idx=i;S.betIdx=idx;renderBets(true);}
 }
 
 /* ============ state ============ */
@@ -662,7 +669,9 @@ function globalMult(){return chipMult()*achMult()*buffMult()*starMult();}
 const BASE_RTP=1.35; // reflects the player-favorable payout factors (for Auto/sec display + offline)
 function sizeFactor(){return 1+Math.log2(Math.max(1,waysCount()))*0.12;} // bigger grids → more ways → more income
 // idle income estimate per second from auto-spin. Wealth-INDEPENDENT (depends on bet+upgrades, both gated) → no runaway.
-function cps(){const bet=currentBet();const gross=bet*BASE_RTP*payMult()*sizeFactor();const net=gross-bet;return net>0?net/(autoInterval()/1000):0;}
+// gross per spin is held to the win ceiling like real spins are (it used to ignore it, so late-game
+// Idle/sec, offline earnings and wheel prizes were thousands of times what spinning actually paid)
+function cps(){const bet=currentBet();const gross=Math.min(bet*BASE_RTP*payMult()*sizeFactor(),winCeiling()*0.9);const net=gross-bet;return net>0?net/(autoInterval()/1000):0;}
 
 /* ============ reel weights ============ */
 function weightedSymbols(){
@@ -745,7 +754,7 @@ function evaluate(grid){
   // HARD GOVERNOR: a single spin pays at most ~coins^0.6. This makes growth provably POLYNOMIAL
   // (coins ∝ t^2.5), so it can NEVER runaway exponentially regardless of bet/upgrade combos.
   // Upgrades/bets just let you reliably reach this ceiling; they can't blow past it.
-  const cap=(120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*Math.pow(Math.max(1,S.coins),0.6)+1e4;
+  const cap=winCeiling();
   let scat=0;grid.forEach(col=>{if(col.some(s=>s&&s.scatter))scat++;});
   // sunset multiplier wilds — active during free spins
   let wildMult=1;
@@ -769,9 +778,21 @@ function evaluate(grid){
           kind=k;topWays=ways;label=`${s.name} ×${run} · ${ways} way${ways>1?'s':''}`+(usedWild&&wildMult>1?` ×${wildMult}🃏`:"");}}
     }
   }
-  total=Math.min(total,cap);
-  return{payout:any?total:0,kind:any?kind:"lose",label:any?label:"No win",win:any?[...Array(rc).keys()]:[],bonus:scat>=3,scatters:scat,ways:topWays};
+  const over=total>cap;total=softCap(total,cap);
+  if(over&&any)label+=" · ceiling";
+  return{payout:any?total:0,kind:any?kind:"lose",label:any?label:"No win",over,win:any?[...Array(rc).keys()]:[],bonus:scat>=3,scatters:scat,ways:topWays};
 }
+// Win ceiling (the governor). Still ∝ coins^0.6, so growth stays polynomial. Two changes:
+//  • VIP chips raise it (×√chipMult) — before, chips only boosted payMult, which the ceiling
+//    swallowed late in a run, so prestige did almost nothing for the actual payout.
+//  • softCap: a raw win above the ceiling isn't flattened to exactly the ceiling any more; it
+//    keeps a log-scaled share of the excess (max 2× ceiling), so better symbols, more ways and
+//    win upgrades still pay more instead of every late spin paying the identical amount.
+function winCeiling(){return (120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*Math.sqrt(chipMult())*Math.pow(Math.max(1,S.coins),0.6)+1e4;}
+function softCap(x,c){return x<=c?x:c*Math.min(2,1+0.15*Math.log10(x/c));}
+// best bet = the biggest affordable stake whose wins aren't mostly eaten by the ceiling
+function betOverCeiling(b){return b>winCeiling()/2;}
+function bestBetIdx(){const c=winCeiling();let idx=0;for(let i=BETS.length-1;i>=0;i--){if(S.coins>=BETS[i]&&BETS[i]<=c/4){idx=i;break;}}return idx;}
 function idxOf(arr,sym){const r=[];arr.forEach((s,i)=>{if(s===sym)r.push(i);});return r;}
 
 async function spin(manual){
@@ -1082,7 +1103,7 @@ function updateStats(){
   setText("spins",fmtInt(S.spins));
   setText("luck",Math.round(luckPct())+"%");
   setText("globalMult","×"+globalMult().toFixed(2));
-  setText("spinCost",fmt(currentBet()));
+  setText("spinCost",fmt(currentBet()));setText("ceilVal",fmt(winCeiling()));renderBets();
   const bc=document.getElementById("bonusCost");if(bc)bc.textContent=fmt(currentBet()*75);
   setText("progMeter","💰 PROGRESSIVE JACKPOT \u00a0 "+fmt(S.progressive||0));
   renderBonusBanner();
@@ -1152,12 +1173,18 @@ function renderPaytable(){const pt=document.getElementById("paytable");pt.innerH
       nameTag=`${s.name} ${tag}`;desc=s.two>0?`Full line · pair pays ×${s.two}`:"Full line only";pay="×"+fmt(s.three*bonus);}
     el.innerHTML=`<div class="syms">${toks}</div><div><div class="pn">${nameTag}</div><div class="pd">${desc}</div></div><div class="pay">${pay}</div>`;
     pt.appendChild(el);});}
-function renderBets(){const w=document.getElementById("betChips");w.innerHTML="";
-  BETS.forEach((b,i)=>{const c=document.createElement("button");c.className="chip"+(i===S.betIdx?" active":"")+(S.coins<b?" cant":"");c.textContent=fmt(b);
-    c.onclick=()=>{S.betIdx=i;renderBets();updateStats();};w.appendChild(c);});
-  const mx=document.createElement("button");mx.className="chip maxbet"+(S.betIdx===BETS.length-1?" active":"");mx.textContent="MAX BET";
+let _betsKey="";
+function renderBets(force){const w=document.getElementById("betChips");
+  const best=bestBetIdx(),key=BETS.map((b,i)=>(S.coins<b?"c":"")+(betOverCeiling(b)?"o":"")).join()+"|"+S.betIdx+"|"+best+"|"+BETS[0]+"|"+SET.notation;
+  if(!force&&key===_betsKey&&w.children.length)return;_betsKey=key;w.innerHTML="";
+  BETS.forEach((b,i)=>{const c=document.createElement("button");const ov=betOverCeiling(b);
+    c.className="chip"+(i===S.betIdx?" active":"")+(S.coins<b?" cant":"")+(ov?" over":"");c.textContent=fmt(b);
+    if(ov)c.title="Above half the win ceiling ("+fmt(winCeiling())+"): even the best spins barely pay this stake back";
+    c.onclick=()=>{S.betIdx=i;renderBets(true);updateStats();};w.appendChild(c);});
+  const mx=document.createElement("button");mx.className="chip maxbet"+(S.betIdx===best?" active":"");mx.textContent="BEST BET";
+  mx.title="Biggest bet you can afford that the win ceiling can still pay back well";
   mx.onclick=()=>{maxAffordableBet();};w.appendChild(mx);}
-function maxAffordableBet(){let idx=0;for(let i=BETS.length-1;i>=0;i--){if(S.coins>=BETS[i]){idx=i;break;}}S.betIdx=idx;renderBets();updateStats();}
+function maxAffordableBet(){S.betIdx=bestBetIdx();renderBets(true);updateStats();}
 
 function renderAch(){const grid=document.getElementById("achGrid");grid.innerHTML="";
   document.getElementById("achHead").innerHTML=`<b style="color:var(--gold)">${achCount()}/${ACH.length}</b> awards · each gives <b style="color:var(--green)">+1%</b> to all gains (currently <b style="color:var(--green)">×${achMult().toFixed(2)}</b>)`;
@@ -1172,10 +1199,11 @@ function checkAchievements(){const got=[];for(const a of ACH){if(!S.ach[a.id]&&a
 
 function renderVip(){const pending=Math.max(0,chipsFor(S.totalEarned)-S.chipsBanked);
   document.getElementById("vChipBig").textContent=fmtInt(S.chips);
-  document.getElementById("vMult").innerHTML=`×${chipMult().toFixed(2)} permanent bonus · <b>${fmtInt(S.prestiges)}</b> prestige${S.prestiges===1?'':'s'}`;
+  document.getElementById("vMult").innerHTML=`×${chipMult().toFixed(2)} wins · ×${Math.sqrt(chipMult()).toFixed(2)} win ceiling · <b>${fmtInt(S.prestiges)}</b> prestige${S.prestiges===1?'':'s'}`;
   document.getElementById("prestigeGain").textContent="+"+fmtInt(pending);
   const nextNeed=Math.pow(S.chipsBanked+1,1/0.22)*1e9;
-  document.getElementById("prestigeDesc").textContent=pending>0?`Bank ${fmtInt(pending)} chip${pending>1?'s':''} → ×${(1+(S.chips+pending)*0.02).toFixed(2)} bonus (resets run)`:`Earn ${fmt(nextNeed)} total coins for your next chip`;
+  const cNow=chipMult(),cNext=1+(S.chips+pending)*0.02;
+  document.getElementById("prestigeDesc").textContent=pending>0?`Bank ${fmtInt(pending)} chip${pending>1?'s':''}: wins ×${cNow.toFixed(2)}→×${cNext.toFixed(2)}, win ceiling ×${Math.sqrt(cNow).toFixed(2)}→×${Math.sqrt(cNext).toFixed(2)} (resets run)`:`Earn ${fmt(nextNeed)} total coins for your next chip`;
   document.getElementById("prestigeBtn").classList.toggle("dim",pending<1);
   const list=document.getElementById("vipUpList");list.innerHTML="";
   for(const v of VIPS){const lvl=S.vips[v.id]||0;const el=document.createElement("div");el.className="item";
@@ -1203,7 +1231,7 @@ function renderVip(){const pending=Math.max(0,chipsFor(S.totalEarned)-S.chipsBan
       al.appendChild(el);}
   }}
 function doPrestige(){const pending=Math.max(0,chipsFor(S.totalEarned)-S.chipsBanked);if(pending<1)return;
-  openModal("Cash Out?",`<p>Bank <b style="color:var(--neon2)">${fmtInt(pending)} VIP chips</b> for a permanent <b style="color:var(--gold)">+${pending*2}%</b> to all gains.</p><p style="color:var(--dim)">Resets coins, generators &amp; upgrades. Keeps chips, awards &amp; VIP perks.</p>`,
+  openModal("Cash Out?",`<p>Bank <b style="color:var(--neon2)">${fmtInt(pending)} VIP chips</b> for a permanent <b style="color:var(--gold)">+${pending*2}%</b> to all wins and a higher win ceiling (×${Math.sqrt(chipMult()).toFixed(2)} → ×${Math.sqrt(1+(S.chips+pending)*0.02).toFixed(2)}).</p><p style="color:var(--dim)">Resets coins, generators &amp; upgrades. Keeps chips, awards &amp; VIP perks.</p>`,
     [{label:"Cash Out 💎",cls:"alt",fn:()=>{S.chips+=pending;S.chipsBanked+=pending;S.totalChipsEarned=(S.totalChipsEarned||0)+pending;S.prestiges++;
       const startC=START_COINS+((S.vips.v_start||0)?Math.pow(10,2+(S.vips.v_start)):0);const keep=0;
       S.coins=startC+keep;S.gens={};S.ups={};S.spins=0;S.runEarned=0;S.totalEarned=0;S.chipsBanked=S.chips;S.betIdx=0;S.auto=false;

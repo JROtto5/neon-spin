@@ -42,7 +42,7 @@ It's inspired by Cookie Clicker, but the whole game is built around one animated
 | `B` | Buy bonus |
 | `W` | Open the bonus wheel |
 | `1`–`6` | Set bet |
-| `M` | Max affordable bet |
+| `M` | Best bet (biggest stake the win ceiling can still pay back) |
 
 ## How it's built
 
