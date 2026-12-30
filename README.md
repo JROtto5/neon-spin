@@ -25,7 +25,7 @@ It's inspired by Cookie Clicker, but the whole game is built around one animated
 - 🍀 **Luck system** that tilts the odds toward rarer, higher-paying symbols.
 - 🔧 **22 repeatable slot upgrades** (Coin Value, Table Limit, Reel Power, Wild Magnet, Jackpot Tuning, all the way to Godhead Reels) with ×1/×10/×100/MAX buying.
 - 💰 **40 one-time upgrades.** Payout multipliers, extra reels, bigger grids, faster auto-spin, and boosts that make jackpot and Buffalo symbols more common.
-- 🏆 **39 achievements**, each worth a permanent **+1%** to all gains.
+- 🏆 **40 achievements**, each worth a permanent **+1%** to all gains.
 - ✨ **Golden spins and a bonus wheel.** Frenzy (×7), Mega Frenzy (×25), Lucky Streaks, free spins and coin drops.
 - 💎 **Prestige.** Cash out for VIP Chips (+2% permanent each) and spend them across **10 VIP perks**.
 - ✦ **Ascension.** A second prestige layer that turns lifetime chips into Star Shards for **8 permanent star perks**.

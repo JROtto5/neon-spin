@@ -118,6 +118,14 @@
   .chip.maxbet{background:#14161d;color:var(--gold);font-family:'Chakra Petch'}.chip.maxbet.active{background:var(--gold);color:#190a2a}
   .chip.cant{opacity:.38}
   .chip.over{border-color:rgba(255,93,108,.55);color:#ffb3ba;background:#2a1220}.chip.over.active{background:var(--bad);border-color:var(--bad);color:#190a2a}
+  .heat{margin:0 auto 10px;max-width:420px}
+  .heatbar{height:7px;border-radius:6px;background:#14161d;border:1px solid var(--line);overflow:hidden}
+  #heatFill{height:100%;width:0;background:linear-gradient(90deg,#ff9d00,var(--neon));transition:width .25s;box-shadow:0 0 10px rgba(255,61,160,.6)}
+  #heatTxt{font-size:10.5px;color:var(--dim);margin-top:3px;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .machine.od{box-shadow:0 0 0 2px var(--neon),0 0 34px rgba(255,61,160,.55),inset 0 0 40px rgba(255,61,160,.18);animation:odglow 1.2s ease-in-out infinite}
+  .machine.od #heatTxt{color:var(--neon);font-weight:700}
+  .machine.od .reel{border-color:var(--neon)}
+  @keyframes odglow{50%{box-shadow:0 0 0 2px var(--gold),0 0 44px rgba(255,194,77,.5),inset 0 0 40px rgba(255,61,160,.25)}}
   .ceil{font-size:11px;color:var(--dim);margin:-4px 0 10px;letter-spacing:.3px}.ceil b{color:var(--neon2);font-family:'Orbitron';font-weight:700}
 
   .btn{border:none;border-radius:14px;cursor:pointer;font-weight:800;letter-spacing:.5px;padding:13px 20px;font-size:16px;color:#190a2a;
@@ -350,6 +358,7 @@
         <div id="bigwin" aria-hidden="true"><div class="bw-t"></div><div class="bw-a"></div></div>
         <div class="reels" id="reels"></div>
         <div class="result" id="result" aria-live="polite">Tap <b style="color:var(--gold)">SPIN</b> to play</div>
+        <div class="heat" id="heatWrap" title="Spin by hand to build heat (wins add more). Full heat = OVERDRIVE: 10 spins with ×2 wins and a ×3 win ceiling. Heat cools slowly when you stop."><div class="heatbar"><div id="heatFill"></div></div><div id="heatTxt">HEAT</div></div>
         <div class="betrow">
           <span class="label">Bet:</span><span id="betChips"></span>
         </div>
@@ -450,7 +459,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.10";
+const VERSION="v3.11";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -499,6 +508,7 @@ function newGame(){return{
   prestiges:0,started:Date.now(),savedAt:Date.now(),playtime:0,
   jackpots:0,megas:0,freeSpins:0,freeMult:1,bonusBet:0,bonusBuys:0,bonusTriggers:0,
   progressive:0,progHits:0,wheelCharge:0,wheelTokens:0,wheelSpins:0,
+  heat:0,overdrive:0,overdrives:0, // v3.11 HEAT → OVERDRIVE (older saves get these defaults via migrate())
   stars:0,starsBanked:0,totalChipsEarned:0,ascensions:0,asc:{},
 };}
 const S=newGame();
@@ -640,6 +650,7 @@ const ACH=[
   {id:"a_win1b",ico:"🎇",name:"Life-Changing",desc:"Win 1B in one spin",c:s=>s.bestWin>=1e9},
   {id:"a_time1h",ico:"⏰",name:"Dedicated",desc:"Play for 1 hour",c:s=>s.playtime>=3600},
   {id:"a_end",ico:"♾️",name:"Infinite Jackpot",desc:"Beat the game",c:s=>s.totalEarned>=1e15},
+  {id:"a_od",ico:"🔥",name:"Redline",desc:"Fill the HEAT meter and trigger Overdrive",c:s=>(s.overdrives||0)>=1},
 ];
 function achCount(){return Object.keys(S.ach).length;}
 function achMult(){return 1+achCount()*0.01;}
@@ -750,7 +761,7 @@ function waysCount(){return Math.pow(rowCount(),reelCount());}
 // the left, counting EVERY position per reel. Wilds substitute for all & carry x2/x3 in free spins.
 function evaluate(grid){
   const rc=grid.length,rows=grid[0].length,bet=currentBet();
-  const mult=payMult()*(S.freeSpins>0?(S.freeMult||3):1);
+  const mult=payMult()*(S.freeSpins>0?(S.freeMult||3):1)*(S.overdrive>0?OD_WIN:1);
   // HARD GOVERNOR: a single spin pays at most ~coins^0.6. This makes growth provably POLYNOMIAL
   // (coins ∝ t^2.5), so it can NEVER runaway exponentially regardless of bet/upgrade combos.
   // Upgrades/bets just let you reliably reach this ceiling; they can't blow past it.
@@ -788,7 +799,7 @@ function evaluate(grid){
 //  • softCap: a raw win above the ceiling isn't flattened to exactly the ceiling any more; it
 //    keeps a log-scaled share of the excess (max 2× ceiling), so better symbols, more ways and
 //    win upgrades still pay more instead of every late spin paying the identical amount.
-function winCeiling(){return (120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*Math.sqrt(chipMult())*Math.pow(Math.max(1,S.coins),0.6)+1e4;}
+function winCeiling(){return (S.overdrive>0?OD_CEIL:1)*(120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*Math.sqrt(chipMult())*Math.pow(Math.max(1,S.coins),0.6)+1e4;}
 function softCap(x,c){return x<=c?x:c*Math.min(2,1+0.15*Math.log10(x/c));}
 // best bet = the biggest affordable stake whose wins aren't mostly eaten by the ceiling
 function betOverCeiling(b){return b>winCeiling()/2;}
@@ -836,6 +847,7 @@ async function spin(manual){
   // bonus wheel charge
   S.wheelCharge=(S.wheelCharge||0)+(free?0.6:1.4)*(1+((S.asc&&S.asc.asc_wheel)||0)*0.25);
   if(S.wheelCharge>=100){S.wheelCharge-=100;S.wheelTokens=(S.wheelTokens||0)+1;toast("🎡","Wheel charged!","Free bonus wheel ready");sfx("win",0.4);}
+  heatAfterSpin(manual,free,res.payout>0);
   // lucky streak consume
   if(buffs.lucky){buffs.lucky.left--;if(buffs.lucky.left<=0)delete buffs.lucky;}
   // free spin accounting + bonus trigger
@@ -879,6 +891,29 @@ function renderBonusBanner(){
     else{wb.style.display="none";if(wh)wh.textContent=`Wheel charges as you spin (${Math.floor(S.wheelCharge||0)}%)`;}}
 }
 
+/* ---- HEAT → OVERDRIVE: an active-play layer on top of idle income ----
+   Spinning by hand charges HEAT (wins charge more); auto/free spins don't. Full heat starts
+   OVERDRIVE: the next OD_SPINS spins pay ×2 and have a ×3 win ceiling. Heat cools slowly
+   once you stop spinning by hand, so it rewards a burst of attention, not constant clicking. */
+const OD_SPINS=10,OD_WIN=2,OD_CEIL=3,HEAT_SPIN=4,HEAT_WIN=3,HEAT_COOL=2.5;
+let lastHandSpin=0;
+function heatAfterSpin(manual,free,won){
+  if(S.overdrive>0){S.overdrive--;if(!S.overdrive){toast("🔥","Overdrive over","Spin by hand to build heat again");}renderHeat();return;}
+  if(!manual||free)return;
+  lastHandSpin=Date.now();S.heat=Math.min(100,(S.heat||0)+HEAT_SPIN+(won?HEAT_WIN:0));
+  if(S.heat>=100)startOverdrive();renderHeat();}
+function startOverdrive(){S.heat=0;S.overdrive=OD_SPINS;S.overdrives=(S.overdrives||0)+1;
+  toast("🔥","OVERDRIVE!",OD_SPINS+" spins · wins ×"+OD_WIN+" · ceiling ×"+OD_CEIL);pushNews("🔥 OVERDRIVE engaged!");
+  showBigWin(3,0,"OVERDRIVE",OD_SPINS+" HOT SPINS");
+  chime(3);screenShake("soft");checkAchievements();}
+function coolHeat(dt){if(S.overdrive>0||!(S.heat>0))return;if(Date.now()-lastHandSpin<4000)return;
+  S.heat=Math.max(0,S.heat-HEAT_COOL*dt);renderHeat();}
+function renderHeat(){const f=document.getElementById("heatFill"),t=document.getElementById("heatTxt"),m=document.querySelector(".machine");if(!f)return;
+  const od=S.overdrive>0;m.classList.toggle("od",od);
+  f.style.width=(od?S.overdrive/OD_SPINS*100:(S.heat||0))+"%";
+  const txt=od?`🔥 OVERDRIVE · ${S.overdrive} spin${S.overdrive>1?"s":""} left · wins ×${OD_WIN} · ceiling ×${OD_CEIL}`:`HEAT ${Math.floor(S.heat||0)}% · spin by hand to charge OVERDRIVE`;
+  if(t.textContent!==txt)t.textContent=txt;}
+
 /* ---- juicy animation helpers ---- */
 const RM=window.matchMedia?matchMedia("(prefers-reduced-motion: reduce)"):{matches:false};
 function calm(){return RM.matches||!SET.particles;} // no shake/flash/flying particles
@@ -890,10 +925,10 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function hitStop(tier){const el=document.getElementById("reels");if(!el)return;
   el.classList.add("hit");chime(-1);await sleep(tier>=3?190:120);el.classList.remove("hit");}
 let _bwT=null;
-function showBigWin(tier,amt,title){const b=document.getElementById("bigwin");if(!b||tier<1)return;
+function showBigWin(tier,amt,title,sub){const b=document.getElementById("bigwin");if(!b||tier<1)return;
   const T=TIERS[tier];clearTimeout(_bwT);b.className="show t"+tier;
-  b.querySelector(".bw-t").textContent=title||T.t;const a=b.querySelector(".bw-a");a.textContent="+0";
-  countUp(a,amt,Math.min(T.ms*0.7,1600),"+");
+  b.querySelector(".bw-t").textContent=title||T.t;const a=b.querySelector(".bw-a");
+  if(sub)a.textContent=sub;else{a.textContent="+0";countUp(a,amt,Math.min(T.ms*0.7,1600),"+");}
   _bwT=setTimeout(()=>hideBigWin(),T.ms);}
 function hideBigWin(now){const b=document.getElementById("bigwin");if(!b||!b.classList.contains("show"))return;clearTimeout(_bwT);
   if(now||calm()){b.className="";return;}b.classList.add("out");_bwT=setTimeout(()=>{b.className="";},340);}
@@ -1052,7 +1087,7 @@ window.addEventListener("pointerdown",()=>{if(SET.music)updateMusic();},{once:tr
 
 /* ============ idle loop ============ */
 let lastTick=Date.now();
-function tick(){const now=Date.now();const dt=(now-lastTick)/1000;lastTick=now;
+function tick(){const now=Date.now();const dt=(now-lastTick)/1000;lastTick=now;coolHeat(Math.min(dt,5));
   S.playtime+=dt; // NO passive income — coins come only from actual spins (auto-spin does real spins)
   if(document.hidden)return; // nothing to draw; spins/auto still run on their own timers
   updateStats();checkAchievements();checkEnding();maybeGolden(dt);}
@@ -1271,7 +1306,7 @@ function doAscend(){
 function renderStats(){const g=document.getElementById("statGrid");
   const rows=[["Total earned",fmt(S.totalEarned)],["This run",fmt(S.runEarned)],["Coins/sec",fmt(cps())],["Best single win",fmt(S.bestWin)],
     ["Total spins",fmtInt(S.spins)],["Manual / Auto",fmtInt(S.manualSpins)+" / "+fmtInt(S.autoSpins)],["7s Jackpots",fmtInt(S.jackpots)],["Mega Jackpots",fmtInt(S.megas)],
-    ["Golden spins",fmtInt(S.goldenClicked)],["Awards",achCount()+"/"+ACH.length],["VIP chips",fmtInt(S.chips)],["Prestiges",fmtInt(S.prestiges)],
+    ["Golden spins",fmtInt(S.goldenClicked)],["Awards",achCount()+"/"+ACH.length],["VIP chips",fmtInt(S.chips)],["Prestiges",fmtInt(S.prestiges)],["Overdrives",fmtInt(S.overdrives||0)],
     ["Global multiplier","×"+globalMult().toFixed(2)],["Luck",Math.round(luckPct())+"%"],["Reels",reelCount()],["Playtime",fmtTime(S.playtime)]];
   g.innerHTML=rows.map(r=>`<div class="stbox"><div class="k">${r[0]}</div><div class="v">${r[1]}</div></div>`).join("");}
 
@@ -1345,8 +1380,11 @@ const KEY="neonSpinSave_v5",SKEY="neonSpinSet_v2";
 function snapshot(){S.savedAt=Date.now();return{S,SET,goals:GOALS.map(g=>g.done),endingShown,buffs};}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(snapshot()));}catch(e){}}
 function saveSettings(){try{localStorage.setItem(SKEY,JSON.stringify(SET));}catch(e){}}
+// fill/repair fields added after a save was written (older saves simply lack them)
+function migrate(){const num=(v,d,lo,hi)=>{v=+v;return isFinite(v)?Math.min(hi,Math.max(lo,v)):d;};
+  S.heat=num(S.heat,0,0,100);S.overdrive=Math.round(num(S.overdrive,0,0,1e9));if(S.overdrive>OD_SPINS)S.overdrive=0;S.overdrives=Math.round(num(S.overdrives,0,0,1e9));}
 function load(){try{const raw=localStorage.getItem(KEY);if(!raw)return false;const o=JSON.parse(raw);
-  Object.assign(S,o.S);if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;
+  Object.assign(S,o.S);migrate();if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;
   // offline earnings
   const away=(Date.now()-(o.S.savedAt||Date.now()))/1000;
   if(away>30){const rate=cps();const earned=rate*Math.min(away,8*3600)*0.5;if(earned>0){pendingOffline={earned,away:Math.min(away,8*3600)};}}
@@ -1359,7 +1397,7 @@ document.getElementById("wipeBtn").onclick=()=>openModal("Hard Reset?",`<p>This 
 document.getElementById("exportBtn").onclick=()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(snapshot()))));
   openModal("Export Save",`<p>Copy this code to back up or move your game:</p><textarea readonly style="width:100%;height:90px;background:#0a0612;color:var(--neon2);border:1px solid var(--line);border-radius:8px;padding:8px">${code}</textarea>`,[{label:"Done",cls:"alt",fn:closeModal}]);};
 document.getElementById("importBtn").onclick=()=>openModal("Import Save",`<p>Paste a save code:</p><textarea id="impArea" style="width:100%;height:90px;background:#0a0612;color:var(--neon2);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>`,
-  [{label:"Load",cls:"alt",fn:()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob(document.getElementById("impArea").value.trim()))));Object.assign(S,o.S);if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;closeModal();renderMachine();fullRender();pushNews("Save imported ✓");}catch(e){alert("Invalid code.");}}},{label:"Cancel",cls:"",fn:closeModal}]);
+  [{label:"Load",cls:"alt",fn:()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob(document.getElementById("impArea").value.trim()))));Object.assign(S,o.S);migrate();if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;closeModal();renderMachine();fullRender();pushNews("Save imported ✓");}catch(e){alert("Invalid code.");}}},{label:"Cancel",cls:"",fn:closeModal}]);
 
 /* ============ input ============ */
 document.getElementById("spinBtn").onclick=()=>spin(true);
@@ -1398,7 +1436,7 @@ window.addEventListener("beforeunload",()=>logProgress("unload"));
 if(location.search.indexOf("reset")>=0){try{localStorage.removeItem(KEY);localStorage.removeItem(SKEY);}catch(e){}}
 {const _q=new URLSearchParams(location.search);devRows=parseInt(_q.get("rows"))||0;}
 function updateUI(){renderGens();if(curTab==="up")renderUps();if(curTab==="vip")renderVip();if(curTab==="stats")renderStats();updateStats();}
-function fullRender(){renderMute();renderBets();renderGens();renderUps();renderPaytable();renderVip();renderAch();renderAuto();renderStats();updateStats();setupAuto();renderBuffs();}
+function fullRender(){renderHeat();renderMute();renderBets();renderGens();renderUps();renderPaytable();renderVip();renderAch();renderAuto();renderStats();updateStats();setupAuto();renderBuffs();}
 load();if(S.spins>0)document.getElementById("spinBtn").classList.remove("invite");renderMachine();fullRender();renderBonusBanner();pushNews(NEWS[0]);
 if(new URLSearchParams(location.search).get("auto")){S.auto=true;renderAuto();setupAuto();} // dev: ?auto=1 auto-spins
 {const _fs=parseInt(new URLSearchParams(location.search).get("fs"))||0;if(_fs){S.freeSpins=_fs;S.freeMult=3;S.bonusBet=BETS[S.betIdx];if(!freeTimer)freeTimer=setTimeout(pumpFreeSpins,600);}} // dev: ?fs=N seed free spins
