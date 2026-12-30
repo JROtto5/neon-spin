@@ -46,12 +46,14 @@
   .gearbtn{position:absolute;top:0;right:0;background:var(--panel2);border:1px solid var(--line);color:var(--dim);
     width:38px;height:38px;border-radius:10px;cursor:pointer;font-size:18px;transition:.15s}
   .gearbtn:hover{border-color:var(--neon);color:var(--text)}
+  .mutebtn{position:absolute;top:0;left:0;background:var(--panel2);border:1px solid var(--line);color:var(--dim);width:38px;height:38px;border-radius:10px;cursor:pointer;font-size:17px;transition:.15s}
+  .mutebtn:hover{border-color:var(--neon);color:var(--text)}
 
   .bankbar{
     display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:8px 0 12px;
   }
-  @media(max-width:760px){.bankbar{grid-template-columns:repeat(3,1fr)}}
-  @media(max-width:420px){.bankbar{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:760px){.bankbar{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:6px 0 9px}
+    .stat{padding:6px 4px;border-radius:12px}.stat .label{font-size:8.5px;letter-spacing:.9px}.stat .val{font-size:16px;margin-top:1px}}
   .stat{text-align:center;padding:10px 6px;border-radius:16px;position:relative;overflow:hidden;
     background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 6px 20px rgba(0,0,0,.3);
@@ -71,8 +73,9 @@
   .buff.lucky{background:linear-gradient(90deg,var(--neon),#aa00ff);color:#fff}
   @keyframes pulse{50%{transform:scale(1.05)}}
 
-  .grid{display:grid;grid-template-columns:1.12fr .88fr;gap:16px}
-  @media(max-width:920px){.grid{grid-template-columns:1fr}}
+  .grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:16px}
+  .grid>.card{min-width:0}
+  @media(max-width:920px){.grid{grid-template-columns:minmax(0,1fr)}}
   .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
     border-radius:16px;padding:16px;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.04), 0 1px 2px rgba(0,0,0,.4), 0 14px 32px -14px rgba(0,0,0,.55)}
@@ -119,6 +122,8 @@
   .btn:active{transform:translateY(3px);box-shadow:0 3px 0 #a85f00}
   .btn:disabled{filter:grayscale(.7) brightness(.7);cursor:not-allowed}
   .btn.big{width:100%;font-size:19px;padding:15px}
+  .btn.invite{animation:invite 1.6s ease-in-out infinite}
+  @keyframes invite{50%{box-shadow:0 6px 0 #a85f00,0 0 0 6px rgba(255,194,77,.25),0 10px 30px rgba(255,160,0,.6)}}
   .btn.alt{background:linear-gradient(90deg,var(--neon2),#2b8cff);box-shadow:0 6px 0 #0a4a7a,0 10px 22px rgba(0,180,255,.3);color:#06121a}
   .btn.alt:active{box-shadow:0 3px 0 #0a4a7a}
   .btn.sm{font-size:14px;padding:10px 16px}
@@ -128,7 +133,8 @@
   .switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#bba;transition:.2s}
   .switch.on{background:var(--green)}.switch.on::after{left:22px;background:#06030d}
 
-  .result{min-height:28px;margin-top:11px;font-weight:800;font-size:17px}
+  .result{min-height:30px;margin:0 0 8px;font-weight:800;font-size:17px;line-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .result.jackpot{line-height:30px}
   .result.win{color:var(--gold);text-shadow:0 0 16px rgba(255,210,63,.6)}
   .result.big{color:var(--green);animation:pop .4s}
   .result.jackpot{color:var(--neon);font-size:23px;font-family:'Bungee','Orbitron',cursive;animation:shake .5s;font-variant-numeric:tabular-nums}
@@ -189,7 +195,8 @@
   @keyframes gspin{to{filter:drop-shadow(0 0 16px var(--gold)) hue-rotate(360deg)}}
 
   /* toast */
-  #toasts{position:fixed;right:14px;bottom:14px;z-index:80;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  #toasts{position:fixed;right:14px;bottom:14px;z-index:80;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+  @media(max-width:600px){#toasts{top:8px;bottom:auto;left:10px;right:10px;align-items:center}.toast{padding:7px 12px}.toast .ti{font-size:20px}}
   .toast{background:linear-gradient(180deg,var(--panel3),var(--panel));border:1px solid var(--gold);border-radius:12px;
     padding:10px 14px;max-width:280px;box-shadow:0 8px 24px rgba(0,0,0,.5);animation:slidein .35s;display:flex;gap:10px;align-items:center}
   .toast .ti{font-size:26px}.toast .tt{font-size:13px}.toast .tt b{color:var(--gold)}.toast .tt small{color:var(--dim);display:block;font-size:11px}
@@ -206,6 +213,16 @@
   .seg{display:flex;gap:4px}.seg button{font-size:12px;padding:5px 10px;border-radius:8px;background:#14161d;border:1px solid var(--line);color:var(--dim);cursor:pointer}
   .seg button.on{background:var(--neon2);color:#06030d;border-color:var(--neon2)}
 
+  @media(max-width:600px){
+    .wrap{padding:10px 10px 60px}
+    header{margin-bottom:6px}.sub{font-size:11px}.news{font-size:11.5px;height:18px}
+    .gearbtn,.mutebtn{width:34px;height:34px;font-size:16px}
+    .card{padding:12px}.machine{padding:12px 10px 12px}
+    .marquee{font-size:11px;letter-spacing:1.5px;margin-bottom:8px}
+    .progmeter{font-size:11.5px;margin-bottom:8px;padding:6px 8px}
+    .reels{margin-bottom:6px}
+    .chip{padding:5px 7px;font-size:12px}
+  }
   .footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px}
   .linkbtn{color:var(--neon2);cursor:pointer;text-decoration:underline;background:none;border:none;font-size:12px}
   kbd{background:#2a1450;border:1px solid #33384a;border-radius:5px;padding:1px 6px;font-size:11px}
@@ -285,7 +302,8 @@
 <body>
 <div class="wrap">
   <header>
-    <button class="gearbtn" id="gearBtn" title="Settings">⚙️</button>
+    <button class="mutebtn" id="muteBtn" title="Sound on/off" aria-label="Toggle sound">🔊</button>
+    <button class="gearbtn" id="gearBtn" title="Settings" aria-label="Settings">⚙️</button>
     <h1>◆ <span class="n">NEON</span> <span class="s">SPIN</span> ◆</h1>
     <div class="sub">Idle Slots Empire — from one lucky quarter to the Infinite Jackpot <span class="ver" id="ver"></span></div>
     <div class="news" id="news"></div>
@@ -293,7 +311,7 @@
 
   <div class="bankbar">
     <div class="stat"><div class="label">Coins</div><div class="val coins" id="coins">0</div></div>
-    <div class="stat"><div class="label">Auto / sec</div><div class="val cps" id="cps">0</div></div>
+    <div class="stat"><div class="label" id="cpsLabel">Idle / sec</div><div class="val cps" id="cps">0</div></div>
     <div class="stat"><div class="label">VIP Chips</div><div class="val chips" id="chips">0</div></div>
     <div class="stat"><div class="label">Spins</div><div class="val dim" id="spins">0</div></div>
     <div class="stat"><div class="label">Luck</div><div class="val neon" id="luck">0%</div></div>
@@ -310,10 +328,11 @@
         <div id="freeBanner" class="freebanner" style="display:none"></div>
         <div id="progMeter" class="progmeter">💰 PROGRESSIVE JACKPOT &nbsp; 0</div>
         <div class="reels" id="reels"></div>
+        <div class="result" id="result" aria-live="polite">Tap <b style="color:var(--gold)">SPIN</b> to play</div>
         <div class="betrow">
           <span class="label">Bet:</span><span id="betChips"></span>
         </div>
-        <button class="btn big" id="spinBtn">SPIN ▸ <span id="spinCost">10</span></button>
+        <button class="btn big invite" id="spinBtn">SPIN ▸ <span id="spinCost">10</span></button>
         <div class="autorow">
           <label class="toggle" id="autoToggle"><span class="switch" id="autoSwitch"></span> Auto-Spin</label>
           <span style="font-size:11px;color:var(--dim)" id="autoInfo"></span>
@@ -323,7 +342,6 @@
           <button class="btn sm" id="wheelBtn" style="background:linear-gradient(90deg,#ff6ad5,#7b00ff);color:#fff;box-shadow:0 6px 0 #4a0080;display:none">🎡 SPIN WHEEL!</button>
           <span id="wheelHint" style="font-size:10.5px;color:var(--dim)">Wheel charges as you spin</span>
         </div>
-        <div class="result" id="result">Press <kbd>SPACE</kbd> or click SPIN</div>
       </div>
       <h2 style="margin-top:14px">Paytable <span style="font-size:11px;color:var(--dim)">×bet · full line</span></h2>
       <div class="list" id="paytable" style="max-height:230px"></div>
@@ -410,7 +428,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.4";
+const VERSION="v3.7";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -744,7 +762,7 @@ async function spin(manual){
     if(S.coins<BETS[0]){const comp=BETS[0]*8;S.coins+=comp;S.betIdx=0;toast("🎁","On the house!","+"+fmt(comp)+" comp coins");beep(520,0.1);renderBets();updateStats();return false;}
     else{if(manual){flashResult("Lower your bet ↓","");beep(160,0.08);}maxAffordableBet();return false;}
   }
-  spinning=true;if(!free)S.coins-=bet;S.spins++;if(manual&&!free)S.manualSpins++;else S.autoSpins++;
+  spinning=true;document.getElementById("spinBtn").classList.remove("invite");if(!free)S.coins-=bet;S.spins++;if(manual&&!free)S.manualSpins++;else S.autoSpins++;
   const btn=document.getElementById("spinBtn");btn.disabled=true;
   document.querySelectorAll(".reel").forEach(r=>r.classList.remove("win"));
   const pool=weightedSymbols();const tw=pool.reduce((a,e)=>a+e.w,0);
@@ -993,6 +1011,7 @@ function updateStats(){
   maybeRefreshBets();
   document.getElementById("coins").textContent=fmt(S.coins);
   document.getElementById("cps").textContent=fmt(cps()*buffMult())+"/s";
+  document.getElementById("cpsLabel").textContent=S.auto?"Auto / sec":"Idle / sec";
   document.getElementById("chips").textContent=fmtInt(S.chips);
   document.getElementById("spins").textContent=fmtInt(S.spins);
   document.getElementById("luck").textContent=Math.round(luckPct())+"%";
@@ -1074,8 +1093,12 @@ function renderAch(){const grid=document.getElementById("achGrid");grid.innerHTM
   document.getElementById("achHead").innerHTML=`<b style="color:var(--gold)">${achCount()}/${ACH.length}</b> awards · each gives <b style="color:var(--green)">+1%</b> to all gains (currently <b style="color:var(--green)">×${achMult().toFixed(2)}</b>)`;
   for(const a of ACH){const el=document.createElement("div");el.className="ach"+(S.ach[a.id]?" got":"");
     el.innerHTML=`${S.ach[a.id]?a.ico:"❔"}<div class="tip"><b>${a.name}</b><br>${a.desc}${S.ach[a.id]?'<br>✅ Unlocked':''}</div>`;grid.appendChild(el);}}
-function checkAchievements(){let any=false;for(const a of ACH){if(!S.ach[a.id]&&a.c(S)){S.ach[a.id]=Date.now();any=true;toast(a.ico,"Award Unlocked!",a.name+" · +1% all gains");beep(620,0.14,"triangle");}}
-  if(any){if(curTab==="ach")renderAch();updateStats();}}
+function checkAchievements(){const got=[];for(const a of ACH){if(!S.ach[a.id]&&a.c(S)){S.ach[a.id]=Date.now();got.push(a);}}
+  if(!got.length)return;
+  // several at once (e.g. loading an old save) → one summary toast instead of a wall of them
+  if(got.length<=2)got.forEach(a=>toast(a.ico,"Award Unlocked!",a.name+" · +1% all gains"));
+  else toast("🏆",got.length+" Awards Unlocked!",got.slice(0,3).map(a=>a.name).join(", ")+(got.length>3?"…":"")+" · +"+got.length+"% all gains");
+  beep(620,0.14,"triangle");if(curTab==="ach")renderAch();updateStats();}
 
 function renderVip(){const pending=Math.max(0,chipsFor(S.totalEarned)-S.chipsBanked);
   document.getElementById("vChipBig").textContent=fmtInt(S.chips);
@@ -1179,7 +1202,10 @@ function pushNews(t){const el=document.getElementById("news");el.textContent=t;e
 setInterval(()=>{const el=document.getElementById("news");if(Date.now()-(el._t||0)>4500){el.textContent=NEWS[newsIdx%NEWS.length];newsIdx++;el._t=Date.now()-1500;}},5000);
 
 /* ============ toasts ============ */
-function toast(ico,title,sub){const w=document.getElementById("toasts");const t=document.createElement("div");t.className="toast";
+const MAX_TOASTS=3;
+function toast(ico,title,sub){const w=document.getElementById("toasts");
+  while(w.children.length>=MAX_TOASTS)w.firstChild.remove(); // keep the stack short so it never covers the machine
+  const t=document.createElement("div");t.className="toast";
   t.innerHTML=`<div class="ti">${ico}</div><div class="tt"><b>${title}</b><small>${sub}</small></div>`;w.appendChild(t);
   setTimeout(()=>{t.style.transition="opacity .4s,transform .4s";t.style.opacity="0";t.style.transform="translateX(120%)";setTimeout(()=>t.remove(),400);},3600);}
 
@@ -1207,11 +1233,14 @@ function openSettings(){const seg=(cur,opts)=>opts.map(o=>`<button data-v="${o.v
    <div class="setline"><span>Golden spins</span><div class="seg" id="set-golden">${seg(SET.golden,[{v:true,t:"On"},{v:false,t:"Off"}])}</div></div>
    <div class="setline"><span>Number format</span><div class="seg" id="set-notation">${seg(SET.notation,[{v:"short",t:"1.23M"},{v:"sci",t:"1.23e6"}])}</div></div>
    <p style="color:var(--dim);font-size:12px;margin-top:10px">Auto-saves every 8s to this browser. ${VERSION}</p>`,
-   [{label:"Done",cls:"alt",fn:()=>{saveSettings();closeModal();}}]);
+   [{label:"Done",cls:"alt",fn:()=>{saveSettings();renderMute();closeModal();}}]);
   const bind=(id,key,parse)=>{document.querySelectorAll("#"+id+" button").forEach(b=>b.onclick=()=>{SET[key]=parse(b.getAttribute("data-v"));document.querySelectorAll("#"+id+" button").forEach(x=>x.classList.remove("on"));b.classList.add("on");updateStats();});};
   bind("set-sound","sound",v=>v==="true");bind("set-music","music",v=>v==="true");bind("set-particles","particles",v=>v==="true");bind("set-golden","golden",v=>v==="true");bind("set-notation","notation",v=>v);
   document.querySelectorAll("#set-music button").forEach(b=>b.addEventListener("click",updateMusic));}
-document.getElementById("gearBtn").onclick=openSettings;document.getElementById("settingsBtn").onclick=openSettings;
+document.getElementById("gearBtn").onclick=openSettings;
+function renderMute(){const b=document.getElementById("muteBtn");b.textContent=SET.sound?"🔊":"🔇";b.title=SET.sound?"Mute sound":"Unmute sound";}
+document.getElementById("muteBtn").onclick=()=>{SET.sound=!SET.sound;saveSettings();renderMute();};
+document.getElementById("settingsBtn").onclick=openSettings;
 
 /* ============ save / load ============ */
 const KEY="neonSpinSave_v5",SKEY="neonSpinSet_v2";
@@ -1266,8 +1295,8 @@ window.addEventListener("beforeunload",()=>logProgress("unload"));
 if(location.search.indexOf("reset")>=0){try{localStorage.removeItem(KEY);localStorage.removeItem(SKEY);}catch(e){}}
 {const _q=new URLSearchParams(location.search);devRows=parseInt(_q.get("rows"))||0;}
 function updateUI(){renderGens();if(curTab==="up")renderUps();if(curTab==="vip")renderVip();if(curTab==="stats")renderStats();updateStats();}
-function fullRender(){renderBets();renderGens();renderUps();renderPaytable();renderVip();renderAch();renderAuto();renderStats();updateStats();setupAuto();renderBuffs();}
-load();renderMachine();fullRender();renderBonusBanner();pushNews(NEWS[0]);
+function fullRender(){renderMute();renderBets();renderGens();renderUps();renderPaytable();renderVip();renderAch();renderAuto();renderStats();updateStats();setupAuto();renderBuffs();}
+load();if(S.spins>0)document.getElementById("spinBtn").classList.remove("invite");renderMachine();fullRender();renderBonusBanner();pushNews(NEWS[0]);
 if(new URLSearchParams(location.search).get("auto")){S.auto=true;renderAuto();setupAuto();} // dev: ?auto=1 auto-spins
 {const _fs=parseInt(new URLSearchParams(location.search).get("fs"))||0;if(_fs){S.freeSpins=_fs;S.freeMult=3;S.bonusBet=BETS[S.betIdx];if(!freeTimer)freeTimer=setTimeout(pumpFreeSpins,600);}} // dev: ?fs=N seed free spins
 if(S.freeSpins>0){S.freeMult=S.freeMult||3;if(!freeTimer)freeTimer=setTimeout(pumpFreeSpins,900);}
