@@ -11,6 +11,7 @@
 ![Vanilla JS](https://img.shields.io/badge/vanilla-JS%20%2B%20CSS-f7df1e?style=flat-square&logo=javascript&logoColor=black)
 ![GitHub Pages](https://img.shields.io/badge/hosted-GitHub%20Pages-222?style=flat-square&logo=github)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![Smoke test](https://img.shields.io/github/actions/workflow/status/JROtto5/neon-spin/smoke.yml?branch=main&label=smoke%20test&style=flat-square)](https://github.com/JROtto5/neon-spin/actions/workflows/smoke.yml)
 
 <a href="https://jrotto5.github.io/neon-spin/"><img src="docs/screenshot.jpg" alt="NEON SPIN gameplay: a 5×3 slot machine during Overdrive showing a BIG WIN banner over the reels, the stat bar, and the Build upgrade shop" width="900"></a>
 
@@ -70,6 +71,15 @@ To play with pacing telemetry turned on:
 ```bash
 python3 devserver.py        # serves on http://localhost:8420/ and writes progress.log
 # then visit http://localhost:8420/?telemetry
+```
+
+## Tests
+
+`tests/smoke.mjs` runs on every push and pull request (see [the smoke workflow](.github/workflows/smoke.yml)). It serves the folder, opens the game in headless Chromium, and checks four things: a new game starts with 300 coins and counts three hand spins, a 390 px phone screen has no sideways scroll, an old save still loads and keeps playing after migration, and no console errors show up along the way. CI installs `playwright-core` outside the repo, so the game itself still has zero dependencies. To run it locally:
+
+```bash
+npm install --no-save --prefix /tmp/pw playwright-core
+PLAYWRIGHT_CORE=/tmp/pw/node_modules/playwright-core/index.mjs CHROME=/path/to/chrome node tests/smoke.mjs
 ```
 
 ## License

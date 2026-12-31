@@ -1,0 +1,27 @@
+name: smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # playwright-core is installed outside the repo: the game itself keeps zero dependencies.
+      - name: Install playwright-core (CI only)
+        run: npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright-core@1
+      - name: Load, spin, phone width, old save
+        env:
+          PLAYWRIGHT_CORE: ${{ runner.temp }}/pw/node_modules/playwright-core/index.mjs
+          CHROME: /usr/bin/google-chrome
+        run: node tests/smoke.mjs
