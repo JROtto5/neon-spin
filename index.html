@@ -181,6 +181,7 @@
   .milestone{font-size:12px;color:var(--dim);margin-top:10px;text-align:center}
   .barouter{height:9px;background:#14161d;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin-top:6px}
   .barinner{height:100%;width:0;background:linear-gradient(90deg,var(--neon),var(--gold));transition:width .3s}
+  .endline{color:var(--gold)}.barinner.endbar{background:linear-gradient(90deg,var(--neon2),var(--gold),#fff)}
 
   /* achievements grid */
   .achgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px}
@@ -414,6 +415,8 @@
         <div class="list" id="genList"></div>
         <div class="milestone" id="goalText"></div>
         <div class="barouter"><div class="barinner" id="goalBar"></div></div>
+        <div class="milestone endline" id="endText"></div>
+        <div class="barouter"><div class="barinner endbar" id="endBar"></div></div>
       </div>
 
       <div id="tab-up" style="display:none"><div class="list" id="upList"></div></div>
@@ -428,6 +431,7 @@
           <div class="chiplbl">◆ VIP Chips ◆</div>
           <div class="chipbig" id="vChipBig">0</div>
           <div class="vmult" id="vMult">×1.00 permanent bonus to all gains</div>
+          <div class="vmult" id="vEnd"></div>
           <button class="cashbtn dim" id="prestigeBtn">CASH OUT <span id="prestigeGain">+0</span><small id="prestigeDesc">—</small></button>
         </div>
         <div class="vsection">★ VIP Perks — spend chips</div>
@@ -474,7 +478,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.13";
+const VERSION="v3.14";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -525,6 +529,7 @@ function newGame(){return{
   progressive:0,progHits:0,wheelCharge:0,wheelTokens:0,wheelSpins:0,
   heat:0,overdrive:0,overdrives:0, // v3.11 HEAT → OVERDRIVE (older saves get these defaults via migrate())
   stars:0,starsBanked:0,totalChipsEarned:0,ascensions:0,asc:{},
+  lifeBase:0,bestRun:0, // v3.14: coins from finished runs (prestige/ascend) + best single run, so the ending survives resets
 };}
 const S=newGame();
 const SET={sound:true,notation:"short",particles:true,golden:true,music:false};
@@ -621,7 +626,8 @@ const VIPS=[
   {id:"v_start",ico:"🏦",name:"Head Start",         cost:8, max:6, desc:"Start each run with far more coins"},
 ];
 function vipCost(v,l){return v.cost*(l+1);}
-// far rarer chips with a gentle exponent — prevents the +2%/chip runaway (was earned^0.42 → 100Ms of chips)
+// far rarer chips with a gentle exponent (was earned^0.42 → 100Ms of chips). Chips needed for the next one
+// count every chip earned this ascension (chipsBanked), so each new chip needs a bigger run than the last.
 function chipsFor(earned){return earned<1e9?0:Math.floor(Math.pow(earned/1e9,0.22));}
 
 /* ============ achievements ============ */
@@ -637,7 +643,7 @@ const ACH=[
   {id:"a_c1m",ico:"💰",name:"Millionaire",desc:"1M coins earned",c:s=>s.totalEarned>=1e6},
   {id:"a_c1b",ico:"🤑",name:"Billionaire",desc:"1B coins earned",c:s=>s.totalEarned>=1e9},
   {id:"a_c1t",ico:"💸",name:"Trillionaire",desc:"1T coins earned",c:s=>s.totalEarned>=1e12},
-  {id:"a_c1qa",ico:"🏆",name:"Beyond Money",desc:"1Qa coins earned",c:s=>s.totalEarned>=1e15},
+  {id:"a_c1qa",ico:"🏆",name:"Beyond Money",desc:"1Qa coins in a single run",c:s=>s.totalEarned>=1e15},
   {id:"a_c1qi",ico:"🌟",name:"Quintillionaire",desc:"1Qi coins earned",c:s=>s.totalEarned>=1e18},
   {id:"a_c1sx",ico:"💫",name:"Multiversal Rich",desc:"1Sx coins earned",c:s=>s.totalEarned>=1e21},
   {id:"a_cat",ico:"🐱",name:"Coin Hoarder",desc:"Coin Value to Lv 50",c:s=>(s.gens.cat||0)>=50},
@@ -664,7 +670,7 @@ const ACH=[
   {id:"a_win1m",ico:"🎆",name:"Big Win",desc:"Win 1M in one spin",c:s=>s.bestWin>=1e6},
   {id:"a_win1b",ico:"🎇",name:"Life-Changing",desc:"Win 1B in one spin",c:s=>s.bestWin>=1e9},
   {id:"a_time1h",ico:"⏰",name:"Dedicated",desc:"Play for 1 hour",c:s=>s.playtime>=3600},
-  {id:"a_end",ico:"♾️",name:"Infinite Jackpot",desc:"Beat the game",c:s=>s.totalEarned>=1e15},
+  {id:"a_end",ico:"♾️",name:"Infinite Jackpot",desc:"Beat the game: 1Qa lifetime coins",c:s=>(s.lifeBase||0)+s.totalEarned>=END_AT},
   {id:"a_od",ico:"🔥",name:"Redline",desc:"Fill the HEAT meter and trigger Overdrive",c:s=>(s.overdrives||0)>=1},
 ];
 function achCount(){return Object.keys(S.ach).length;}
@@ -681,7 +687,13 @@ function slotEff(key){let m=1;for(const g of GENS)if(g.eff[key]){const l=slotLvl
 function slotAdd(key){let a=0;for(const g of GENS)if(g.eff[key])a+=slotLvl(g.id)*g.eff[key];return a;} // additive slot upgrades
 function slotWin(){return 1+slotAdd('win')+slotAdd('sym');} // ADDITIVE win bonus (no exponential compounding)
 function luckPct(){let l=0;for(const u of UP)if(S.ups[u.id]&&u.eff.luck)l+=u.eff.luck;l+=(S.vips.v_luck||0)*5;l+=slotAdd('luck');l+=((S.asc&&S.asc.asc_luck)||0)*10;l+=luckBuff();return l;}
-function chipMult(){return 1+S.chips*0.02;}
+// lifetime = all runs, so cashing out never sets you back on the way to the Infinite Jackpot
+const END_AT=1e15;function lifetime(){return (S.lifeBase||0)+S.totalEarned;}
+function bankRun(){S.bestRun=Math.max(S.bestRun||0,S.totalEarned);S.lifeBase=(S.lifeBase||0)+S.totalEarned;}
+// v3.14: each VIP chip earned this ascension adds +25% to wins AND the win ceiling, and spending chips on
+// perks no longer lowers it. Before, a chip was +2% wins and ×√ on the ceiling, so (as the pacing sim showed)
+// cashing out made you SLOWER: never prestiging reached 1Qa at ~5h50m of auto-spin, prestiging didn't by 10h.
+const CHIP_V=0.25;function chipMult(){return 1+(S.chipsBanked||0)*CHIP_V;}
 function starMult(){return (1+(S.stars||0)*0.5)*(1+((S.asc&&S.asc.asc_gain)||0)*0.5);} // Ascension Star Shards
 // all win multipliers (slot upgrades + legacy upgrade effects + vip/chip/ach/star/buffs)
 function payMult(){let m=1;for(const u of UP)if(S.ups[u.id]&&(u.eff.payMult||u.eff.gen))m*=(u.eff.payMult||u.eff.mult);m*=1+(S.vips.v_pay||0)*0.25;m*=1+(S.vips.v_gen||0)*0.30;m*=1+((S.asc&&S.asc.asc_win)||0)*1.0;m*=chipMult();m*=achMult();m*=buffMult();m*=starMult();m*=slotWin();return m;}
@@ -814,7 +826,7 @@ function evaluate(grid){
 //  • softCap: a raw win above the ceiling isn't flattened to exactly the ceiling any more; it
 //    keeps a log-scaled share of the excess (max 2× ceiling), so better symbols, more ways and
 //    win upgrades still pay more instead of every late spin paying the identical amount.
-function winCeiling(){return (S.overdrive>0?OD_CEIL:1)*(120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*Math.sqrt(chipMult())*Math.pow(Math.max(1,S.coins),0.6)+1e4;}
+function winCeiling(){return (S.overdrive>0?OD_CEIL:1)*(120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*chipMult()*Math.pow(Math.max(1,S.coins),0.6)+1e4;}
 function softCap(x,c){return x<=c?x:c*Math.min(2,1+0.15*Math.log10(x/c));}
 // best bet = the biggest affordable stake whose wins aren't mostly eaten by the ceiling
 function betOverCeiling(b){return b>winCeiling()/2;}
@@ -1171,7 +1183,8 @@ function updateStats(){
   const goal=GOALS.find(g=>!g.done);
   if(goal){document.getElementById("goalText").textContent=`Next: ${goal.label} — ${fmt(S.totalEarned)} / ${fmt(goal.amt)}`;
     document.getElementById("goalBar").style.width=Math.min(100,S.totalEarned/goal.amt*100)+"%";}
-  else{document.getElementById("goalText").textContent="All milestones complete — legend.";document.getElementById("goalBar").style.width="100%";}
+  else{document.getElementById("goalText").textContent="All run milestones complete.";document.getElementById("goalBar").style.width="100%";}
+  const ep=endProgress();setText("endText",ep.txt);document.getElementById("endBar").style.width=ep.pct.toFixed(1)+"%";setText("vEnd",ep.txt);
   refreshAfford();updateNotifyDots();
 }
 function refreshAfford(){
@@ -1260,11 +1273,11 @@ function checkAchievements(){const got=[];for(const a of ACH){if(!S.ach[a.id]&&a
 
 function renderVip(){const pending=Math.max(0,chipsFor(S.totalEarned)-S.chipsBanked);
   document.getElementById("vChipBig").textContent=fmtInt(S.chips);
-  document.getElementById("vMult").innerHTML=`×${chipMult().toFixed(2)} wins · ×${Math.sqrt(chipMult()).toFixed(2)} win ceiling · <b>${fmtInt(S.prestiges)}</b> prestige${S.prestiges===1?'':'s'}`;
+  document.getElementById("vMult").innerHTML=`×${chipMult().toFixed(2)} wins &amp; win ceiling from ${fmtInt(S.chipsBanked||0)} chip${S.chipsBanked===1?'':'s'} earned (spending them on perks keeps it) · <b>${fmtInt(S.prestiges)}</b> prestige${S.prestiges===1?'':'s'}`;
   document.getElementById("prestigeGain").textContent="+"+fmtInt(pending);
   const nextNeed=Math.pow(S.chipsBanked+1,1/0.22)*1e9;
-  const cNow=chipMult(),cNext=1+(S.chips+pending)*0.02;
-  document.getElementById("prestigeDesc").textContent=pending>0?`Bank ${fmtInt(pending)} chip${pending>1?'s':''}: wins ×${cNow.toFixed(2)}→×${cNext.toFixed(2)}, win ceiling ×${Math.sqrt(cNow).toFixed(2)}→×${Math.sqrt(cNext).toFixed(2)} (resets run)`:`Earn ${fmt(nextNeed)} total coins for your next chip`;
+  const cNow=chipMult(),cNext=1+((S.chipsBanked||0)+pending)*CHIP_V,good=pending>=Math.max(1,S.chipsBanked||0);
+  document.getElementById("prestigeDesc").textContent=pending>0?`Bank ${fmtInt(pending)} chip${pending>1?'s':''}: wins & win ceiling ×${cNow.toFixed(2)}→×${cNext.toFixed(2)} (resets run)${good?' · ✓ good time: it at least doubles your chips':''}`:`Earn ${fmt(nextNeed)} total coins for your next chip`;
   document.getElementById("prestigeBtn").classList.toggle("dim",pending<1);
   const list=document.getElementById("vipUpList");list.innerHTML="";
   for(const v of VIPS){const lvl=S.vips[v.id]||0;const el=document.createElement("div");el.className="item";
@@ -1292,11 +1305,11 @@ function renderVip(){const pending=Math.max(0,chipsFor(S.totalEarned)-S.chipsBan
       al.appendChild(el);}
   }}
 function doPrestige(){const pending=Math.max(0,chipsFor(S.totalEarned)-S.chipsBanked);if(pending<1)return;
-  openModal("Cash Out?",`<p>Bank <b style="color:var(--neon2)">${fmtInt(pending)} VIP chips</b> for a permanent <b style="color:var(--gold)">+${pending*2}%</b> to all wins and a higher win ceiling (×${Math.sqrt(chipMult()).toFixed(2)} → ×${Math.sqrt(1+(S.chips+pending)*0.02).toFixed(2)}).</p><p style="color:var(--dim)">Resets coins, generators &amp; upgrades. Keeps chips, awards &amp; VIP perks.</p>`,
+  openModal("Cash Out?",`<p>Bank <b style="color:var(--neon2)">${fmtInt(pending)} VIP chip${pending>1?'s':''}</b>: wins and the win ceiling go <b style="color:var(--gold)">×${chipMult().toFixed(2)} → ×${(1+((S.chipsBanked||0)+pending)*CHIP_V).toFixed(2)}</b>, for good.</p><p style="color:var(--dim)">Resets coins, slot upgrades &amp; upgrades. Keeps chips, awards, VIP perks and your progress to the Infinite Jackpot (it counts every run).</p>`,
     [{label:"Cash Out 💎",cls:"alt",fn:()=>{S.chips+=pending;S.chipsBanked+=pending;S.totalChipsEarned=(S.totalChipsEarned||0)+pending;S.prestiges++;
       const startC=START_COINS+((S.vips.v_start||0)?Math.pow(10,2+(S.vips.v_start)):0);const keep=0;
-      S.coins=startC+keep;S.gens={};S.ups={};S.spins=0;S.runEarned=0;S.totalEarned=0;S.chipsBanked=S.chips;S.betIdx=0;S.auto=false;
-      GOALS.forEach(g=>g.done=false);endingShown=S.totalEarned>=1e18;buffs={};
+      bankRun();S.coins=startC+keep;S.gens={};S.ups={};S.spins=0;S.runEarned=0;S.totalEarned=0;S.betIdx=0;S.auto=false;
+      GOALS.forEach(g=>g.done=false);buffs={};
       closeModal();renderMachine();fullRender();pushNews(`Cashed out for ${pending} VIP chips!`);toast("💎","Prestige!","+"+pending+" VIP chips");checkAchievements();}},
      {label:"Cancel",cls:"",fn:closeModal}]);}
 
@@ -1320,17 +1333,18 @@ function doAscend(){
      const keep={stars:(S.stars||0)+pending,starsBanked:(S.starsBanked||0)+pending,asc:S.asc||{},ach:S.ach,
        totalChipsEarned:S.totalChipsEarned||0,ascensions:(S.ascensions||0)+1,goldenClicked:S.goldenClicked||0,
        playtime:S.playtime||0,bestWin:S.bestWin||0,megas:S.megas||0,jackpots:S.jackpots||0,
-       bonusTriggers:S.bonusTriggers||0,bonusBuys:S.bonusBuys||0,wheelSpins:S.wheelSpins||0,progHits:S.progHits||0,spins:S.spins||0};
+       bonusTriggers:S.bonusTriggers||0,bonusBuys:S.bonusBuys||0,wheelSpins:S.wheelSpins||0,progHits:S.progHits||0,spins:S.spins||0,
+       lifeBase:(S.lifeBase||0)+S.totalEarned,bestRun:Math.max(S.bestRun||0,S.totalEarned),overdrives:S.overdrives||0};
      if(freeTimer){clearTimeout(freeTimer);freeTimer=null;}
      Object.assign(S,newGame());Object.assign(S,keep);
      S.coins=START_COINS+((keep.asc.asc_start||0)?Math.pow(10,3+(keep.asc.asc_start)):0);
      const legacy=(keep.asc.asc_keep||0);if(legacy)GENS.forEach(g=>{S.gens[g.id]=legacy;});
-     GOALS.forEach(g=>g.done=false);endingShown=false;buffs={};
+     GOALS.forEach(g=>g.done=false);buffs={};
      closeModal();renderMachine();fullRender();bigConfetti();jackpotFlash();toast("✦","ASCENDED!","+"+pending+" Star Shards");pushNews("✦ ASCENSION! +"+pending+" Star Shards");checkAchievements();
    }},{label:"Cancel",cls:"",fn:closeModal}]);}
 
 function renderStats(){const g=document.getElementById("statGrid");
-  const rows=[["Total earned",fmt(S.totalEarned)],["This run",fmt(S.runEarned)],["Coins/sec",fmt(cps())],["Best single win",fmt(S.bestWin)],
+  const rows=[["This run",fmt(S.totalEarned)],["Lifetime",fmt(lifetime())],["Best run",fmt(Math.max(S.bestRun||0,S.totalEarned))],["Coins/sec",fmt(cps())],["Best single win",fmt(S.bestWin)],
     ["Total spins",fmtInt(S.spins)],["Manual / Auto",fmtInt(S.manualSpins)+" / "+fmtInt(S.autoSpins)],["7s Jackpots",fmtInt(S.jackpots)],["Mega Jackpots",fmtInt(S.megas)],
     ["Golden spins",fmtInt(S.goldenClicked)],["Awards",achCount()+"/"+ACH.length],["VIP chips",fmtInt(S.chips)],["Prestiges",fmtInt(S.prestiges)],["Overdrives",fmtInt(S.overdrives||0)],
     ["Global multiplier","×"+globalMult().toFixed(2)],["Luck",Math.round(luckPct())+"%"],["Reels",reelCount()],["Playtime",fmtTime(S.playtime)]];
@@ -1341,13 +1355,22 @@ const GOALS=[
   {amt:1e4,label:"First Big Win",done:false},{amt:1e5,label:"Getting Hot",done:false},
   {amt:1e6,label:"Millionaire",done:false},{amt:1e8,label:"High Roller",done:false},
   {amt:1e10,label:"Casino Tycoon",done:false},{amt:1e12,label:"Galactic Magnate",done:false},
-  {amt:1e14,label:"Cosmic Mogul",done:false},{amt:1e15,label:"THE INFINITE JACKPOT",done:false,ending:true},
+  {amt:1e14,label:"Cosmic Mogul",done:false},{amt:1e15,label:"Quadrillion Run",done:false},
 ];
 let endingShown=false;
-function checkEnding(){for(const g of GOALS){if(!g.done&&S.totalEarned>=g.amt){g.done=true;
-  if(g.ending&&!endingShown){endingShown=true;showEnding();}else{pushNews("⭐ Milestone: "+g.label+"!");toast("⭐","Milestone!",g.label);}}}}
+// run milestones reset with each run; the ending counts lifetime coins across every run
+function checkEnding(){if(S.totalEarned>(S.bestRun||0))S.bestRun=S.totalEarned;
+  for(const g of GOALS){if(!g.done&&S.totalEarned>=g.amt){g.done=true;pushNews("⭐ Milestone: "+g.label+"!");toast("⭐","Milestone!",g.label);}}
+  if(!endingShown&&lifetime()>=END_AT){endingShown=true;showEnding();}}
+function endProgress(){const L=lifetime(),done=endingShown||L>=END_AT;
+  // (L/END)^0.2: a linear bar would sit at 0% nearly all game and a log bar reads 78% at 0.05%. Lifetime coins
+  // grow roughly ∝ t^5 for a player who cashes out, so this bar tracks the share of play time done.
+  const pct=done?100:Math.max(0,Math.min(99.5,Math.pow(L/END_AT,0.2)*100));
+  const txt=done?`♾️ Infinite Jackpot reached · lifetime ${fmt(L)} · best run ${fmt(Math.max(S.bestRun||0,S.totalEarned))}`
+    :`♾️ Infinite Jackpot: ${fmt(L)} / ${fmt(END_AT)} lifetime · best run ${fmt(Math.max(S.bestRun||0,S.totalEarned))}`;
+  return {pct,txt};}
 function showEnding(){S.auto=false;renderAuto();bigConfetti();beep(880,0.6,"sawtooth");
-  openModal("♾️ YOU BEAT THE GAME ♾️",`<p>You spun a single quarter into the <b style="color:var(--gold)">Infinite Jackpot</b> — a casino empire worth ${fmt(S.totalEarned)} coins across the multiverse.</p>
+  openModal("♾️ YOU BEAT THE GAME ♾️",`<p>You spun a single quarter into the <b style="color:var(--gold)">Infinite Jackpot</b>: ${fmt(lifetime())} coins won across ${fmtInt((S.prestiges||0)+(S.ascensions||0)+1)} run${(S.prestiges||0)+(S.ascensions||0)?'s':''}.</p>
     <p><b>Spins:</b> ${fmtInt(S.spins)} · <b>VIP chips:</b> ${fmtInt(S.chips)} · <b>Awards:</b> ${achCount()}/${ACH.length} · <b>Best win:</b> ${fmt(S.bestWin)} · <b>Time:</b> ${fmtTime(S.playtime)}</p>
     <p style="color:var(--dim)"><i>The neon never sleeps. Keep playing for infinite prestige, every award, and bragging rights.</i></p>`,
     [{label:"Keep Playing ▸",cls:"",fn:closeModal},{label:"Cash Out 💎",cls:"alt",fn:()=>{closeModal();switchTab("vip");}}]);}
@@ -1407,10 +1430,14 @@ function snapshot(){S.savedAt=Date.now();return{S,SET,goals:GOALS.map(g=>g.done)
 function save(){try{localStorage.setItem(KEY,JSON.stringify(snapshot()));}catch(e){}}
 function saveSettings(){try{localStorage.setItem(SKEY,JSON.stringify(SET));}catch(e){}}
 // fill/repair fields added after a save was written (older saves simply lack them)
-function migrate(){const num=(v,d,lo,hi)=>{v=+v;return isFinite(v)?Math.min(hi,Math.max(lo,v)):d;};
-  S.heat=num(S.heat,0,0,100);S.overdrive=Math.round(num(S.overdrive,0,0,1e9));if(S.overdrive>OD_SPINS)S.overdrive=0;S.overdrives=Math.round(num(S.overdrives,0,0,1e9));}
+function migrate(raw){const num=(v,d,lo,hi)=>{v=+v;return isFinite(v)?Math.min(hi,Math.max(lo,v)):d;};
+  S.heat=num(S.heat,0,0,100);S.overdrive=Math.round(num(S.overdrive,0,0,1e9));if(S.overdrive>OD_SPINS)S.overdrive=0;S.overdrives=Math.round(num(S.overdrives,0,0,1e9));
+  // v3.14 lifetime tracking. Saves from before it never stored earlier runs; a prestiged save's banked
+  // chips prove its last cashed-out run earned at least chipsFor⁻¹(chipsBanked), so start from that.
+  if(raw&&raw.lifeBase===undefined){S.chipsBanked=Math.max(S.chipsBanked||0,S.chips||0);const est=(S.prestiges>0&&S.chipsBanked>0)?Math.pow(S.chipsBanked,1/0.22)*1e9:0;S.lifeBase=est;S.bestRun=Math.max(S.totalEarned||0,est);}
+  S.lifeBase=num(S.lifeBase,0,0,1e300);S.bestRun=num(S.bestRun,0,0,1e300);}
 function load(){try{const raw=localStorage.getItem(KEY);if(!raw)return false;const o=JSON.parse(raw);
-  Object.assign(S,o.S);migrate();if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;
+  Object.assign(S,o.S);migrate(o.S);if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;
   // offline earnings
   const away=(Date.now()-(o.S.savedAt||Date.now()))/1000;
   if(away>30){const rate=cps();const earned=rate*Math.min(away,8*3600)*0.5;if(earned>0){pendingOffline={earned,away:Math.min(away,8*3600)};}}
@@ -1423,7 +1450,7 @@ document.getElementById("wipeBtn").onclick=()=>openModal("Hard Reset?",`<p>This 
 document.getElementById("exportBtn").onclick=()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(snapshot()))));
   openModal("Export Save",`<p>Copy this code to back up or move your game:</p><textarea readonly style="width:100%;height:90px;background:#0a0612;color:var(--neon2);border:1px solid var(--line);border-radius:8px;padding:8px">${code}</textarea>`,[{label:"Done",cls:"alt",fn:closeModal}]);};
 document.getElementById("importBtn").onclick=()=>openModal("Import Save",`<p>Paste a save code:</p><textarea id="impArea" style="width:100%;height:90px;background:#0a0612;color:var(--neon2);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>`,
-  [{label:"Load",cls:"alt",fn:()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob(document.getElementById("impArea").value.trim()))));Object.assign(S,o.S);migrate();if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;closeModal();renderMachine();fullRender();pushNews("Save imported ✓");}catch(e){alert("Invalid code.");}}},{label:"Cancel",cls:"",fn:closeModal}]);
+  [{label:"Load",cls:"alt",fn:()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob(document.getElementById("impArea").value.trim()))));Object.assign(S,o.S);migrate(o.S);if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;closeModal();renderMachine();fullRender();pushNews("Save imported ✓");}catch(e){alert("Invalid code.");}}},{label:"Cancel",cls:"",fn:closeModal}]);
 
 /* ============ input ============ */
 document.getElementById("spinBtn").onclick=()=>spin(true);

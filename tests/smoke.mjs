@@ -94,6 +94,23 @@ const text = (page, sel) => page.$eval(sel, el => el.textContent.trim());
   await ctx.close();
 }
 
+// 4. Cashing out keeps progress toward the ending (lifetime coins) and makes the next run stronger.
+{
+  const { ctx, page, errors } = await open({ width: 1280, height: 800 });
+  const r = await page.evaluate(async () => {
+    S.coins = 1e12; S.totalEarned = 2e12; S.runEarned = 2e12; updateUI();
+    const life0 = lifetime(), ceil0 = (winCeiling() - 1e4) / Math.pow(S.coins, 0.6);
+    doPrestige(); await new Promise(r => setTimeout(r, 50));
+    [...document.querySelectorAll('#mRow button')].find(b => /Cash Out/.test(b.textContent)).click();
+    return { life0, life1: lifetime(), chips: S.chipsBanked, run: S.totalEarned, ceilGain: ((winCeiling() - 1e4) / Math.pow(S.coins, 0.6)) / ceil0, end: document.getElementById('endText').textContent };
+  });
+  check(r.run === 0 && r.life1 === r.life0, `prestige: run resets, lifetime kept (${r.life0} -> ${r.life1})`);
+  check(r.chips >= 1 && r.ceilGain > 1.2, `prestige: chips banked (${r.chips}) raise the win ceiling (x${r.ceilGain.toFixed(2)})`);
+  check(/Infinite Jackpot/.test(r.end) && /best run 2\.00T/.test(r.end), `ending progress shows lifetime + best run ("${r.end}")`);
+  check(errors.length === 0, `prestige: no console errors ${errors.join(' | ')}`);
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nall checks passed');
