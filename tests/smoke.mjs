@@ -111,6 +111,24 @@ const text = (page, sel) => page.$eval(sel, el => el.textContent.trim());
   await ctx.close();
 }
 
+// 5. Symbol collection: a full line of a symbol collects it once and raises the win ceiling.
+{
+  const { ctx, page, errors } = await open({ width: 1280, height: 800 });
+  const r = await page.evaluate(() => {
+    const cherry = SYMBOLS.find(s => s.name === 'Cherry'), wild = SYMBOLS.find(s => s.wild);
+    const c0 = winCeiling() - 1e4; // the flat +1e4 floor hides the multiplier at 300 coins
+    const res = evaluate(Array.from({ length: reelCount() }, () => Array(rowCount()).fill(cherry)));
+    collect(res.full); collect(res.full);
+    const allWild = evaluate(Array.from({ length: reelCount() }, () => Array(rowCount()).fill(wild)));
+    return { full: res.full.map(s => s.name), coll: Object.keys(S.coll), gain: (winCeiling() - 1e4) / c0, head: document.getElementById('collHead').textContent, wildFull: allWild.full.length };
+  });
+  check(r.full.join() === 'Cherry' && r.coll.join() === 'Cherry', `collection: a cherry line collects Cherry once (${r.coll.join()})`);
+  check(r.gain > 1.04 && /1\/7 collected/.test(r.head), `collection: ceiling x${r.gain.toFixed(3)}, header "${r.head}"`);
+  check(r.wildFull === 0, 'collection: an all-wild line collects nothing');
+  check(errors.length === 0, `collection: no console errors ${errors.join(' | ')}`);
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nall checks passed');

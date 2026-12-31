@@ -266,7 +266,7 @@
   .tok.r3{box-shadow:inset 0 0 0 1px var(--neon2),0 0 14px rgba(0,229,255,.55)}
   .ptrow .pn{font-weight:700;font-size:14px;font-family:'Chakra Petch';display:flex;align-items:center;gap:7px;flex-wrap:wrap}
   .ptrow .ptag{font-size:9.5px;font-weight:800;letter-spacing:1px;padding:2px 7px;border-radius:20px;font-family:'Orbitron'}
-  .ptag.j{color:#190a2a;background:var(--neon)}.ptag.m{color:#06121a;background:var(--neon2)}
+  .ptag.j{color:#190a2a;background:var(--neon)}.ptag.m{color:#06121a;background:var(--neon2)}.ptag.c{color:#06030d;background:var(--green)}
   .ptrow .pd{font-size:11px;color:var(--dim);margin-top:1px}
   .ptrow .pay{font-family:'Orbitron';font-weight:800;color:var(--gold);font-size:15px;text-shadow:0 0 10px rgba(255,210,63,.4)}
 
@@ -389,7 +389,7 @@
           <span id="wheelHint" style="font-size:10.5px;color:var(--dim)">Wheel charges as you spin</span>
         </div>
       </div>
-      <h2 style="margin-top:14px">Paytable <span style="font-size:11px;color:var(--dim)">×bet · full line</span></h2>
+      <h2 style="margin-top:14px">Paytable <span style="font-size:11px;color:var(--dim)" id="collHead" title="Land a full line of a symbol (on every reel) to collect it. Each one adds +5% to the win ceiling for good: it survives cash-outs and ascension.">×bet · full line</span></h2>
       <div class="list" id="paytable" style="max-height:230px"></div>
     </div>
 
@@ -478,7 +478,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.14";
+const VERSION="v3.15";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -529,6 +529,7 @@ function newGame(){return{
   progressive:0,progHits:0,wheelCharge:0,wheelTokens:0,wheelSpins:0,
   heat:0,overdrive:0,overdrives:0, // v3.11 HEAT → OVERDRIVE (older saves get these defaults via migrate())
   stars:0,starsBanked:0,totalChipsEarned:0,ascensions:0,asc:{},
+  coll:{}, // v3.15 symbol collection (name → 1), kept through prestige and ascension
   lifeBase:0,bestRun:0, // v3.14: coins from finished runs (prestige/ascend) + best single run, so the ending survives resets
 };}
 const S=newGame();
@@ -670,6 +671,7 @@ const ACH=[
   {id:"a_win1m",ico:"🎆",name:"Big Win",desc:"Win 1M in one spin",c:s=>s.bestWin>=1e6},
   {id:"a_win1b",ico:"🎇",name:"Life-Changing",desc:"Win 1B in one spin",c:s=>s.bestWin>=1e9},
   {id:"a_time1h",ico:"⏰",name:"Dedicated",desc:"Play for 1 hour",c:s=>s.playtime>=3600},
+  {id:"a_coll",ico:"📖",name:"Full Set",desc:"Collect every paying symbol",c:s=>collSyms().every(x=>s.coll&&s.coll[x.name])},
   {id:"a_end",ico:"♾️",name:"Infinite Jackpot",desc:"Beat the game: 1Qa lifetime coins",c:s=>(s.lifeBase||0)+s.totalEarned>=END_AT},
   {id:"a_od",ico:"🔥",name:"Redline",desc:"Fill the HEAT meter and trigger Overdrive",c:s=>(s.overdrives||0)>=1},
 ];
@@ -693,6 +695,15 @@ function bankRun(){S.bestRun=Math.max(S.bestRun||0,S.totalEarned);S.lifeBase=(S.
 // v3.14: each VIP chip earned this ascension adds +25% to wins AND the win ceiling, and spending chips on
 // perks no longer lowers it. Before, a chip was +2% wins and ×√ on the ceiling, so (as the pacing sim showed)
 // cashing out made you SLOWER: never prestiging reached 1Qa at ~5h50m of auto-spin, prestiging didn't by 10h.
+// symbol collection: land a full line (every reel) of a paying symbol once to collect it, for good.
+// Each one raises the win ceiling 5%, so the long tail (7s, Comets) is worth chasing.
+const COLL_V=0.05;function collSyms(){return SYMBOLS.filter(s=>!s.wild&&!s.scatter);}
+function collCount(){const c=S.coll||{};return collSyms().filter(s=>c[s.name]).length;}
+function collMult(){return 1+collCount()*COLL_V;}
+function collect(full){if(!full||!full.length)return;S.coll=S.coll||{};const n=collSyms().length;
+  for(const s of full){if(S.coll[s.name])continue;S.coll[s.name]=1;const k=collCount();
+    toast(s.ch,"Collected: "+s.name+"!",`${k}/${n} · win ceiling +${Math.round((collMult()-1)*100)}%`+(k===n?" · FULL SET":""));
+    pushNews(`${s.ch} ${s.name} added to your collection (${k}/${n})`);renderPaytable();}}
 const CHIP_V=0.25;function chipMult(){return 1+(S.chipsBanked||0)*CHIP_V;}
 function starMult(){return (1+(S.stars||0)*0.5)*(1+((S.asc&&S.asc.asc_gain)||0)*0.5);} // Ascension Star Shards
 // all win multipliers (slot upgrades + legacy upgrade effects + vip/chip/ach/star/buffs)
@@ -802,10 +813,11 @@ function evaluate(grid){
   const reelWild=i=>grid[i].some(x=>x.wild);
   const core=SYMBOLS.filter(s=>!s.wild&&!s.scatter);
   const order={win:1,big:2,jackpot:3,mega:4};
-  let total=0,kind="lose",label="No win",any=false,topWays=0;
+  let total=0,kind="lose",label="No win",any=false,topWays=0;const full=[];
   for(const s of core){
     let ways=1,run=0,usedWild=false;
-    for(let i=0;i<rc;i++){const c=colHas(i,s);if(c===0)break;if(reelWild(i))usedWild=true;ways*=c;run++;}
+    let real=false;for(let i=0;i<rc;i++){const c=colHas(i,s);if(c===0)break;if(reelWild(i))usedWild=true;if(grid[i].includes(s))real=true;ways*=c;run++;}
+    if(run>=rc&&real)full.push(s);
     if(run>=2&&ways>0){
       const factor=run>=rc?1.8:run===rc-1?0.85:run===rc-2?0.3:run===rc-3?0.12:0.05;
       let pay=s.three*factor*bet*mult*ways;
@@ -818,7 +830,7 @@ function evaluate(grid){
   }
   const over=total>cap;total=softCap(total,cap);
   if(over&&any)label+=" · ceiling";
-  return{payout:any?total:0,kind:any?kind:"lose",label:any?label:"No win",over,win:any?[...Array(rc).keys()]:[],bonus:scat>=3,scatters:scat,ways:topWays};
+  return{payout:any?total:0,kind:any?kind:"lose",label:any?label:"No win",over,win:any?[...Array(rc).keys()]:[],bonus:scat>=3,scatters:scat,ways:topWays,full};
 }
 // Win ceiling (the governor). Still ∝ coins^0.6, so growth stays polynomial. Two changes:
 //  • VIP chips raise it (×√chipMult) — before, chips only boosted payMult, which the ceiling
@@ -826,7 +838,7 @@ function evaluate(grid){
 //  • softCap: a raw win above the ceiling isn't flattened to exactly the ceiling any more; it
 //    keeps a log-scaled share of the excess (max 2× ceiling), so better symbols, more ways and
 //    win upgrades still pay more instead of every late spin paying the identical amount.
-function winCeiling(){return (S.overdrive>0?OD_CEIL:1)*(120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*chipMult()*Math.pow(Math.max(1,S.coins),0.6)+1e4;}
+function winCeiling(){return (S.overdrive>0?OD_CEIL:1)*(120*(1+(S.vips.v_govern||0)*0.12+((S.asc&&S.asc.asc_govern)||0)*0.30))*chipMult()*collMult()*Math.pow(Math.max(1,S.coins),0.6)+1e4;}
 function softCap(x,c){return x<=c?x:c*Math.min(2,1+0.15*Math.log10(x/c));}
 // best bet = the biggest affordable stake whose wins aren't mostly eaten by the ceiling
 function betOverCeiling(b){return b>winCeiling()/2;}
@@ -862,7 +874,7 @@ async function spin(manual){
     res.win.forEach(i=>{const r=document.getElementById("reel"+i);if(r)r.classList.add("win");});
     const tier=winTier(res.payout,bet);res.tier=tier;
     if(tier>=2)await hitStop(tier); // short freeze-frame so the big ones land
-    showWin(res);spawnFloat(res.payout);celebrate(tier,res.payout,manual||free);
+    showWin(res);spawnFloat(res.payout);celebrate(tier,res.payout,manual||free);collect(res.full);
   }else if(manual&&!free){flashResult("— "+res.label+" —","");}
   // progressive jackpot: accrues each spin, rare hit (bounded so it can't runaway)
   S.progressive=(S.progressive||0)+bet*0.4*(1+(S.vips.v_prog||0)*0.3);
@@ -1237,6 +1249,7 @@ function renderUps(){const list=document.getElementById("upList");list.innerHTML
   if(!shown)list.innerHTML=`<div style="color:var(--dim);font-size:13px;text-align:center;padding:20px">No upgrades available yet.<br>Spin &amp; build to unlock more.</div>`;
   refreshAfford();}
 function renderPaytable(){const pt=document.getElementById("paytable");pt.innerHTML="";const rc=reelCount();const bonus=rc===3?1:rc===4?2.5:6;
+  const ch=document.getElementById("collHead");if(ch)ch.textContent=`📖 ${collCount()}/${collSyms().length} collected · +${Math.round((collMult()-1)*100)}% win ceiling`;
   SYMBOLS.forEach((s,i)=>{const el=document.createElement("div");el.className="ptrow";
     const rar=s.mega||s.scatter?"r3":s.jackpot||s.wild?"r2":(i>=3?"r1":"");
     const toks=Array.from({length:Math.min(rc,3)},()=>`<div class="tok ${rar}">${s.ch}</div>`).join("");
@@ -1244,7 +1257,8 @@ function renderPaytable(){const pt=document.getElementById("paytable");pt.innerH
     if(s.wild){nameTag=`${s.name} <span class="ptag m">WILD</span>`;desc="Substitutes for any symbol · boosts wins";pay="★";}
     else if(s.scatter){nameTag=`${s.name} <span class="ptag j">BONUS</span>`;desc="Land 3+ anywhere → FREE SPINS ×3";pay="★";}
     else{const tag=s.jackpot?'<span class="ptag j">JACKPOT</span>':s.mega?'<span class="ptag m">MEGA</span>':"";
-      nameTag=`${s.name} ${tag}`;desc=s.two>0?`Full line · pair pays ×${s.two}`:"Full line only";pay="×"+fmt(s.three*bonus);}
+      const got=S.coll&&S.coll[s.name];
+      nameTag=`${s.name} ${tag}${got?'<span class="ptag c">✓ COLLECTED</span>':''}`;desc=(s.two>0?`Full line · pair pays ×${s.two}`:"Full line only")+(got?"":" · not collected yet");pay="×"+fmt(s.three*bonus);}
     el.innerHTML=`<div class="syms">${toks}</div><div><div class="pn">${nameTag}</div><div class="pd">${desc}</div></div><div class="pay">${pay}</div>`;
     pt.appendChild(el);});}
 let _betsKey="";
@@ -1334,7 +1348,7 @@ function doAscend(){
        totalChipsEarned:S.totalChipsEarned||0,ascensions:(S.ascensions||0)+1,goldenClicked:S.goldenClicked||0,
        playtime:S.playtime||0,bestWin:S.bestWin||0,megas:S.megas||0,jackpots:S.jackpots||0,
        bonusTriggers:S.bonusTriggers||0,bonusBuys:S.bonusBuys||0,wheelSpins:S.wheelSpins||0,progHits:S.progHits||0,spins:S.spins||0,
-       lifeBase:(S.lifeBase||0)+S.totalEarned,bestRun:Math.max(S.bestRun||0,S.totalEarned),overdrives:S.overdrives||0};
+       lifeBase:(S.lifeBase||0)+S.totalEarned,bestRun:Math.max(S.bestRun||0,S.totalEarned),overdrives:S.overdrives||0,coll:S.coll||{}};
      if(freeTimer){clearTimeout(freeTimer);freeTimer=null;}
      Object.assign(S,newGame());Object.assign(S,keep);
      S.coins=START_COINS+((keep.asc.asc_start||0)?Math.pow(10,3+(keep.asc.asc_start)):0);
@@ -1435,6 +1449,7 @@ function migrate(raw){const num=(v,d,lo,hi)=>{v=+v;return isFinite(v)?Math.min(h
   // v3.14 lifetime tracking. Saves from before it never stored earlier runs; a prestiged save's banked
   // chips prove its last cashed-out run earned at least chipsFor⁻¹(chipsBanked), so start from that.
   if(raw&&raw.lifeBase===undefined){S.chipsBanked=Math.max(S.chipsBanked||0,S.chips||0);const est=(S.prestiges>0&&S.chipsBanked>0)?Math.pow(S.chipsBanked,1/0.22)*1e9:0;S.lifeBase=est;S.bestRun=Math.max(S.totalEarned||0,est);}
+  if((raw&&raw.coll===undefined)||!S.coll||typeof S.coll!=="object"||Array.isArray(S.coll))S.coll={};
   S.lifeBase=num(S.lifeBase,0,0,1e300);S.bestRun=num(S.bestRun,0,0,1e300);}
 function load(){try{const raw=localStorage.getItem(KEY);if(!raw)return false;const o=JSON.parse(raw);
   Object.assign(S,o.S);migrate(o.S);if(o.SET)Object.assign(SET,o.SET);if(o.goals)o.goals.forEach((d,i)=>{if(GOALS[i])GOALS[i].done=d;});endingShown=!!o.endingShown;
