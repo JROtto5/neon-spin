@@ -234,6 +234,20 @@
     .reels{margin-bottom:6px}
     .chip{padding:5px 7px;font-size:12px}
   }
+  /* phone SPIN dock: appears when the machine's own SPIN button is scrolled off screen */
+  #spinDock{display:none}
+  @media(max-width:600px){
+    #spinDock.on{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:70;gap:8px;align-items:center;
+      padding:7px;border-radius:16px;background:rgba(12,13,19,.93);border:1px solid var(--line);box-shadow:0 10px 28px rgba(0,0,0,.65);animation:dockin .2s ease-out}
+    #spinDock .dk-c{min-width:0;flex:0 1 92px;text-align:center;line-height:1.1}
+    #spinDock .dk-c small{display:block;font-size:8.5px;letter-spacing:.9px;color:var(--dim);text-transform:uppercase}
+    #spinDock .dk-c b{font-size:15px;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+    #spinDock #dockSpin{flex:1 1 auto;padding:11px 10px;font-size:17px;box-shadow:0 4px 0 #a85f00}
+    #spinDock #dockAuto{flex:0 0 auto;background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:12px;padding:11px 10px;font-weight:800;font-size:12px;cursor:pointer}
+    #spinDock #dockAuto.on{background:var(--green);border-color:var(--green);color:#06030d}
+    .wrap{padding-bottom:90px}
+  }
+  @keyframes dockin{from{transform:translateY(120%);opacity:0}}
   .footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px}
   .linkbtn{color:var(--neon2);cursor:pointer;text-decoration:underline;background:none;border:none;font-size:12px}
   kbd{background:#2a1450;border:1px solid #33384a;border-radius:5px;padding:1px 6px;font-size:11px}
@@ -297,7 +311,7 @@
   .reel.win{animation:winpulse .5s ease-out}
   @keyframes winpulse{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
   /* win-size celebration banner (tiers by win ÷ bet) */
-  #bigwin{position:absolute;left:0;right:0;top:34%;z-index:8;display:none;flex-direction:column;align-items:center;pointer-events:none;text-align:center}
+  #bigwin{position:absolute;left:0;right:0;top:20%;z-index:8;display:none;flex-direction:column;align-items:center;pointer-events:none;text-align:center}
   #bigwin::before{content:'';position:absolute;left:8%;right:8%;top:-18px;bottom:-14px;z-index:-1;background:radial-gradient(closest-side,rgba(8,6,16,.78),rgba(8,6,16,0))}
   #bigwin.show{display:flex;animation:bwin .35s cubic-bezier(.2,1.6,.4,1)}
   #bigwin.out{animation:bwout .35s ease-in forwards}
@@ -448,6 +462,7 @@
 <div id="flash"></div>
 <div id="golden" title="Click me!">✨</div>
 <div id="toasts"></div>
+<div id="spinDock" aria-label="Quick spin"><div class="dk-c"><small>Coins</small><b id="dockCoins">0</b></div><button class="btn" id="dockSpin">SPIN ▸ <span id="dockCost">10</span></button><button id="dockAuto" aria-pressed="false">AUTO</button></div>
 
 <div class="overlay" id="overlay">
   <div class="card modal">
@@ -459,7 +474,7 @@
 
 <script>
 "use strict";
-const VERSION="v3.12";
+const VERSION="v3.13";
 document.getElementById("ver").textContent=VERSION;
 
 /* ============ number formatting ============ */
@@ -815,7 +830,7 @@ async function spin(manual){
     else{if(manual){flashResult("Lower your bet ↓","");beep(160,0.08);}maxAffordableBet();return false;}
   }
   spinning=true;hideBigWin(true);document.getElementById("spinBtn").classList.remove("invite");if(!free)S.coins-=bet;S.spins++;if(manual&&!free)S.manualSpins++;else S.autoSpins++;
-  const btn=document.getElementById("spinBtn");btn.disabled=true;
+  const btn=document.getElementById("spinBtn");btn.disabled=true;dockBusy(true);
   document.querySelectorAll(".reel").forEach(r=>r.classList.remove("win"));
   const pool=weightedSymbols();const tw=pool.reduce((a,e)=>a+e.w,0);
   const rc=reelCount(),rows=rowCount();
@@ -854,7 +869,7 @@ async function spin(manual){
   if(free)S.freeSpins=Math.max(0,S.freeSpins-1);
   if(res.bonus)triggerFreeSpins(res.scatters);
   renderBonusBanner();
-  spinning=false;btn.disabled=false;
+  spinning=false;btn.disabled=false;dockBusy(false);
   updateUI();checkAchievements();checkEnding();
   return true;
 }
@@ -930,7 +945,16 @@ function showBigWin(tier,amt,title,sub){const b=document.getElementById("bigwin"
   const T=TIERS[tier];clearTimeout(_bwT);b.className="show t"+tier;
   b.querySelector(".bw-t").textContent=title||T.t;const a=b.querySelector(".bw-a");
   if(sub){a._cu=(a._cu||0)+1;a.textContent=sub;}else{a.textContent="+0";countUp(a,amt,Math.min(T.ms*0.7,1600),"+");}
-  _bwT=setTimeout(()=>hideBigWin(),T.ms);}
+  placeBigWin(b);_bwT=setTimeout(()=>hideBigWin(),T.ms);}
+// centre the banner on the reel window (not a fixed % of the machine): on a short 3-reel machine
+// 34% of the machine's height landed on the result line under the reels, and the two texts overlapped
+// On a tall late-game grid only part of the reels may be on screen, so centre on the visible part.
+function placeBigWin(b){const r=document.getElementById("reels");if(!r)return;
+  const rr=r.getBoundingClientRect(),dock=document.getElementById("spinDock"),
+    vb=window.innerHeight-(dock&&dock.classList.contains("on")?dock.offsetHeight+12:0),
+    lo=Math.max(rr.top,0),hi=Math.min(rr.bottom,vb),mid=hi-lo>b.offsetHeight?(lo+hi)/2:(rr.top+rr.bottom)/2;
+  const top=r.offsetTop+(mid-rr.top)-b.offsetHeight/2;
+  b.style.top=Math.round(Math.min(r.offsetTop+r.offsetHeight-b.offsetHeight,Math.max(r.offsetTop,top)))+"px";}
 function hideBigWin(now){const b=document.getElementById("bigwin");if(!b||!b.classList.contains("show"))return;clearTimeout(_bwT);
   if(now||calm()){b.className="";return;}b.classList.add("out");_bwT=setTimeout(()=>{b.className="";},340);}
 function celebrate(tier,amt,loud,title){
@@ -1140,7 +1164,7 @@ function updateStats(){
   setText("spins",fmtInt(S.spins));
   setText("luck",Math.round(luckPct())+"%");
   setText("globalMult","×"+globalMult().toFixed(2));
-  setText("spinCost",fmt(currentBet()));setText("ceilVal",fmt(winCeiling()));renderBets();
+  setText("spinCost",fmt(currentBet()));setText("dockCost",fmt(currentBet()));setText("dockCoins",fmt(S.coins));setText("ceilVal",fmt(winCeiling()));renderBets();
   const bc=document.getElementById("bonusCost");if(bc)bc.textContent=fmt(currentBet()*75);
   setText("progMeter","💰 PROGRESSIVE JACKPOT \u00a0 "+fmt(S.progressive||0));
   renderBonusBanner();
@@ -1345,7 +1369,7 @@ function toast(ico,title,sub){const w=document.getElementById("toasts");
   setTimeout(()=>{t.style.transition="opacity .4s,transform .4s";t.style.opacity="0";t.style.transform="translateX(120%)";setTimeout(()=>t.remove(),400);},3600);}
 
 /* ============ auto / tabs / settings ============ */
-function renderAuto(){document.getElementById("autoSwitch").classList.toggle("on",S.auto);document.getElementById("autoInfo").textContent=S.auto?`every ${(autoInterval()/1000).toFixed(2)}s`:"off";}
+function renderAuto(){document.getElementById("autoSwitch").classList.toggle("on",S.auto);const da=document.getElementById("dockAuto");if(da){da.classList.toggle("on",S.auto);da.setAttribute("aria-pressed",S.auto);}document.getElementById("autoInfo").textContent=S.auto?`every ${(autoInterval()/1000).toFixed(2)}s`:"off";}
 document.getElementById("autoToggle").onclick=()=>{S.auto=!S.auto;renderAuto();setupAuto();};
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>switchTab(t.getAttribute("data-tab")));
 function switchTab(tab){curTab=tab;document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.getAttribute("data-tab")===tab));
@@ -1403,6 +1427,11 @@ document.getElementById("importBtn").onclick=()=>openModal("Import Save",`<p>Pas
 
 /* ============ input ============ */
 document.getElementById("spinBtn").onclick=()=>spin(true);
+// phone SPIN dock: shown only while the real SPIN button is off screen (late-game grids push it below the fold)
+function dockBusy(v){const d=document.getElementById("dockSpin");if(d)d.disabled=v;}
+document.getElementById("dockSpin").onclick=()=>spin(true);
+document.getElementById("dockAuto").onclick=()=>{S.auto=!S.auto;renderAuto();setupAuto();};
+if("IntersectionObserver" in window)new IntersectionObserver(es=>{for(const e of es)document.getElementById("spinDock").classList.toggle("on",!e.isIntersecting);}).observe(document.getElementById("spinBtn"));
 document.getElementById("buyBonusBtn").onclick=buyBonus;
 document.getElementById("wheelBtn").onclick=openWheel;
 window.addEventListener("keydown",e=>{if(e.target.tagName==="TEXTAREA")return;
