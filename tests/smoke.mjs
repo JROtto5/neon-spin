@@ -62,6 +62,18 @@ const text = (page, sel) => page.$eval(sel, el => el.textContent.trim());
   await page.waitForTimeout(2500);
   const sw = await page.evaluate(() => document.scrollingElement.scrollWidth);
   check(sw <= 390, `phone 390x844: no sideways scroll (scrollWidth = ${sw})`);
+  // the win banner sits on the reels and never covers the result line under them
+  const gap = await page.evaluate(() => { showBigWin(2, 12345); const b = document.getElementById('bigwin').getBoundingClientRect(), r = document.getElementById('result').getBoundingClientRect(); return Math.round(r.top - b.bottom); });
+  check(gap >= 0, `phone: win banner clears the result line (gap = ${gap}px)`);
+  // the SPIN dock shows only while the real SPIN button is off screen, and it spins
+  const dockAt = async () => { await page.waitForTimeout(400); return page.$eval('#spinDock', d => getComputedStyle(d).display !== 'none'); };
+  check(!(await dockAt()), 'phone: no SPIN dock while the SPIN button is on screen');
+  await page.evaluate(() => document.getElementById('genList').scrollIntoView());
+  check(await dockAt(), 'phone: SPIN dock appears when the SPIN button scrolls away');
+  const before = await text(page, '#spins');
+  await page.click('#dockSpin');
+  await page.waitForTimeout(2500);
+  check((await text(page, '#spins')) === String(+before + 1), 'phone: the SPIN dock spins');
   check(errors.length === 0, `phone: no console errors ${errors.join(' | ')}`);
   await ctx.close();
 }
